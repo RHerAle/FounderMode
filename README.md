@@ -13,7 +13,7 @@ It is a bash launcher, a set of markdown templates, three subagent definitions a
 - **Advisory board.** Two advisors and the coordinator vote blind and need unanimity, with two rebuttal rounds at most. The advisors get no file-editing tools. The board recommends and never authorizes.
 - **Isolation.** The session that reads outside mail works inside its own folder, apart from the other roles' folders, without a shell, without the org chart and without messages to or from other sessions, because mail can carry hidden instructions.
 - **Pace.** The usage limit belongs to the whole account, and one session can stop all the others. The pace rules keep one session from draining the account, and `founder-mode stalled` finds the sessions a limit stopped.
-- **Git for many sessions on one account.** One branch per topic, one open PR per session and repository, a PR log, and a hook that stops the common git and gh commands that would publish under your name.
+- **Git for many sessions on one account.** One branch per topic, one open PR per session and repository, a PR log, a hook that stops the common git and gh commands that would publish under your name, and two read-only checks: whether a branch would conflict with someone else's open branches, and what no remote has yet.
 - **Pending items (pilot).** One log of pending items where lines are only added, read through SQL views built in memory, so the state of an item lives in one place.
 - **Lean requests.** Every tool definition and skill description goes out with every request, so each role gets only the tools, skills and plugins it uses.
 - **One fact, one place (pilot).** Facts about the company live in one file per topic, with an owner, and a retired phrase is tracked down wherever it is still written.
@@ -210,6 +210,12 @@ The launcher passes `$FM_HOME/plugins/<role file>` with `--plugin-dir` to a memb
 ### Stalled sessions
 
 `founder-mode stalled` lists the roles whose last conversation entry is an API error, such as a usage limit, and says whether each process is alive. It reads local files and costs no tokens. The coordinator's hook runs it on every prompt and names the live ones. After a reset, the coordinator wakes each with a message and asks a founder to resume the isolated role, which takes no messages. A closed session needs a relaunch.
+
+### Git checks
+
+`founder-mode conflicts <head> [path...]` runs in a repository and checks the head against every remote branch that touches the same files, or the paths you name. It prints each `git merge-tree --write-tree` command with its output, so a session quotes evidence when it says a branch merges clean. A conflict that the base branch (`--base`, default `origin/main`) already has with that branch, and that the head makes no bigger, is reported as already there and doesn't count. `--authors '<regex>'` keeps the branches with a commit by a matching author name since the base, such as the other founder's. It exits 0 with no new conflict, 1 with one, 2 on an error, and needs git 2.38 or later.
+
+`founder-mode unsynced [repo...]` lists what would stay on this machine only: worktrees with changes or unpushed commits, local branches that no remote has, and stashes. It counts and never prints file names. Without arguments it reads `$FM_HOME/repos.txt`, one path per line. It exits 0 when nothing is left and 1 when something is. Run it before the sessions close for the night, so the other founder can pick up from the remote.
 
 ### Subagent tiers
 

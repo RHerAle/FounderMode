@@ -175,7 +175,7 @@ check() {
     why='claude -p'
     end=" starts a session with none of the launcher's settings (no guard, no weekly cap, no tool denials) and every connector of the account. Ask the coordinator or a founder."
   elif [ "$kind" != coordinator ] && printf '%s' "$cmd" | grep -Eio -- "((^|[^[:alnum:]_./-])|bin/)founder-mode[[:space:]]+[^[:space:]]+" \
-    | awk '$NF !~ /^(init|stalled|delegations|mail|db)$/ { f = 1 } END { exit !f }'; then
+    | awk '$NF !~ /^(init|stalled|delegations|mail|db|summary|retire|find-conversation|conflicts|unsynced)$/ { f = 1 } END { exit !f }'; then
     why='founder-mode <role>'
     end=" opens a role's session from this shell, where FM_UNLOCK=1 leaves the guard out and extra flags go straight to claude. Ask the coordinator or a founder."
   fi

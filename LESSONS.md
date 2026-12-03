@@ -635,6 +635,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** Skip the expensive jobs with a path filter for the documentation folders. The checks that read the documents need to keep running: a filter on the whole workflow skips them too, right when a docs change can break them. Keep them in a small job without the filter. If the branch requires the skipped jobs to pass, a docs-only PR can't merge until they report.
 - **Where:** No mechanism; it lives in each repository's workflow files.
 
+### Check each approved head against the other founder's branches
+
+- **What happened:** In one night the coordinator logged three approved heads, and before each it checked by hand whether the head would conflict with the other founder's open branches. One head conflicted with eight of them, all in one shared notices file, and its owner moved the text before the merge. A review of the first script found two conflicts it missed: a file the head deletes and the other branch changes, and a binary file.
+- **Cause:** The check meant listing that founder's branches, keeping the ones that touch the same files and merging each, which takes a session's turns and invites a guess. A modify/delete or a binary conflict leaves no conflict markers to count.
+- **Fix:** `founder-mode conflicts` runs `git merge-tree` of the head against each remote branch that touches the same files, optionally only those by given authors, and prints the commands and their output. It compares each result with the same merge from the base branch, so a conflict the base already has doesn't count against the head. A file counts as already there only when the base conflicts in it too, which catches the conflicts without markers.
+- **Where:** `bin/conflict-check.sh`, `templates/ORGCHART.md` (Shared rules), `tests/smoke.sh`.
+
+### Push everything before the night
+
+- **What happened:** A founder asked that everything be pushed before the sessions closed for the night, so the other founder could carry on from the remote.
+- **Cause:** Work can sit in a worktree with uncommitted changes, in a local branch never pushed or in a stash, and nothing listed those across every repository and worktree.
+- **Fix:** `founder-mode unsynced` lists, per repository, the worktrees with changes or unpushed commits, the branches no remote has and the stashes. It counts and prints no file names, because some repositories hold files no session should open. The Coordinator runs it before closing, and each owner pushes or explains.
+- **Where:** `bin/unsynced.sh`, `templates/ORGCHART.md` (Shared rules), `tests/smoke.sh`.
+
 ### A hook's test can break every worktree
 
 - **What happened:** A test that the repository's pre-push hook ran inherited `GIT_DIR`, wrote `core.bare=true` and a fake user into the shared git config, and broke git in every worktree for a minute.

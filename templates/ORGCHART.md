@@ -51,6 +51,8 @@ Each session's model, effort and folder live in `$FM_HOME/roles.tsv`.
 - On GitHub a session opens PRs and pushes commits, nothing else. A comment or a review goes out under a founder's name and needs that founder's OK. Reviews between sessions go by message.
 - Each push and each PR run CI, and CI minutes cost money. Keep at most one open PR per session and repository, leave the branch green on your machine and push once per batch. Never push loose commits to an open PR; a small fix waits for the next batch.
 - Every text that leaves the company (web copy, documents, emails, commits, PR descriptions) goes through the stop-slop skill, with no em or en dashes. `SKILLS.md` in the Founder Mode repository says where to get it.
+- Before you say your branch merges clean with someone else's work, run `founder-mode conflicts <your head>` in that repository and quote what it prints. Pass `--authors` to narrow it to one person's branches.
+- Before the sessions close for the night, the Coordinator runs `founder-mode unsynced` over the repositories in `$FM_HOME/repos.txt` and has each owner push or explain what it lists.
 - Batch GitHub calls: local git before the API, `--json` with `--jq` to pick fields, never `gh` in a loop, `--body-file` for long text.
 - The Coordinator removes each worktree once its branch is merged, with `git worktree remove` and without `--force`, after checking `git status --porcelain --ignored`. An ignored `.env` doesn't show in plain status and would go with the worktree. Before you exclude files from worktrees to save disk, search every live branch for references to them.
 

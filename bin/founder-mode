@@ -13,6 +13,8 @@
 #   founder-mode summary [--dry]                       rewrite the org chart's "today" block from facts/ (bin/facts-summary)
 #   founder-mode retire "<old>" "<new>" --by R --source S [--dry]   retire a phrase and open an item per owner (bin/retire)
 #   founder-mode find-conversation "<text>" | --list   search the role's previous conversation (bin/find-conversation)
+#   founder-mode conflicts [opts] <head> [path...]     would the head conflict with others' open branches (bin/conflict-check.sh)
+#   founder-mode unsynced [--no-fetch] [repo...]       what no remote has yet: changes, commits, stashes (bin/unsynced.sh)
 #
 # FM_HOME           where the org chart, roles and state live (default ~/.founder-mode)
 # FM_DRY_RUN=1      print the claude command and change nothing
@@ -47,7 +49,7 @@ alive() {
 usage() {
   local roles=
   [ -f "$FM_HOME/roles.tsv" ] && roles=$(awk -F'\t' '!/^#/ && NF { printf "%s%s", s, $1; s = "|" }' "$FM_HOME/roles.tsv")
-  echo "usage: founder-mode init | stalled [--hook] | delegations [<id> <status> [note]] | mail <file> <topic> | db <order> [args] | summary [--dry] | retire <old> <new> --by <role> --source <s> [--dry] | find-conversation <text> | ${roles:-<role>} [-r [id] | --new] [args]" >&2
+  echo "usage: founder-mode init | stalled [--hook] | delegations [<id> <status> [note]] | mail <file> <topic> | db <order> [args] | summary [--dry] | retire <old> <new> --by <role> --source <s> [--dry] | find-conversation <text> | conflicts <head> [path...] | unsynced [repo...] | ${roles:-<role>} [-r [id] | --new] [args]" >&2
   exit 2
 }
 
@@ -79,6 +81,8 @@ case ${1:-} in
   summary|retire|find-conversation)
     c=$1; shift; [ "$c" = summary ] && c=facts-summary
     command -v python3 >/dev/null || die "$c needs python3"; FM_HOME=$FM_HOME exec "$ROOT/bin/$c" "$@" ;;
+  conflicts) shift; exec "$ROOT/bin/conflict-check.sh" "$@" ;;
+  unsynced) shift; FM_HOME=$FM_HOME exec "$ROOT/bin/unsynced.sh" "$@" ;;
   ''|-h|--help) usage ;;
 esac
 
