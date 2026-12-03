@@ -13,7 +13,7 @@ It is a bash launcher, a set of markdown templates, three subagent definitions a
 - **Advisory board.** Two advisors and the coordinator vote blind and need unanimity, with two rebuttal rounds at most. The advisors get no file-editing tools. The board recommends and never authorizes.
 - **Isolation.** The session that reads outside mail works inside its own folder, apart from the other roles' folders, without a shell, without the org chart and without messages to or from other sessions, because mail can carry hidden instructions.
 - **Pace.** The usage limit belongs to the whole account, and one session can stop all the others. The pace rules keep one session from draining the account, and `founder-mode stalled` finds the sessions a limit stopped.
-- **Git for many sessions on one account.** One branch per topic, one open PR per session and repository, a PR log, and a hook that stops the common git and gh commands that would publish under your name.
+- **Git for many sessions on one account.** One branch per topic, one open PR per session and repository, a PR log, a hook that stops the common git and gh commands that would publish under your name, and two read-only checks: whether a branch would conflict with someone else's open branches, and what no remote has yet.
 - **Pending items (pilot).** One log of pending items where lines are only added, read through SQL views built in memory, so the state of an item lives in one place.
 - **Lean requests.** Every tool definition and skill description goes out with every request, so each role gets only the tools, skills and plugins it uses.
 - **One fact, one place (pilot).** Facts about the company live in one file per topic, with an owner, and a retired phrase is tracked down wherever it is still written.
@@ -88,7 +88,7 @@ Most rules in this table came out of a real failure. The PR log works around a G
 - `-n <name>`: the name other sessions use to message it;
 - `--model`, `--effort` and `--autocompact`, from the row;
 - `--disallowed-tools`, for a member or the coordinator: the tool groups that its row in `tools-by-role.json` sets to off;
-- `--settings`: `autoMemoryDirectory` set to the role's own memory folder, the role's `skillOverrides` from `skills-by-role.json` with skill descriptions cut to 250 characters, `enabledPlugins` set to false for each plugin that `tools-by-role.json` gives to other roles, the hooks, the `settings/all.json` and `settings/<role file>.json` you add, and empty values for `CLAUDE_CODE_EFFORT_LEVEL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`;
+- `--settings`: `autoMemoryDirectory` set to the role's own memory folder, the role's `skillOverrides` from `skills-by-role.json` with skill descriptions cut to 250 characters (a role with no row there must be on its `useDefault` list, or the launcher refuses to start it), `enabledPlugins` set to false for each plugin that `tools-by-role.json` gives to other roles, the hooks, the `settings/all.json` and `settings/<role file>.json` you add, and empty values for `CLAUDE_CODE_EFFORT_LEVEL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`;
 - `--session-id` for a new conversation, or `-r <id>` to resume one.
 
 Claude Code ranks `CLAUDE_CODE_EFFORT_LEVEL` above `--effort` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` above `--autocompact`, so a value in your shell or user settings would override every row. The empty values cancel it, and the launcher warns on stderr when your shell sets either.
@@ -161,7 +161,7 @@ To let the sessions write to the other founder without asking, start Outreach wi
 | `delegation-log.sh` | PostToolUse on Agent | Logs each call to a tier in `state/delegations.tsv` and gives the session its id, for `founder-mode delegations` to mark once checked. |
 | `deliverable-check.sh` | PostToolUse on Write and Edit | Runs `bin/check-text.js` on a file that matches `deliverables.txt` or `sourced.txt`, retired phrases included, and on a memory, a role file or the org chart for retired phrases alone, and tells the session what it found. It never blocks. |
 | `relay-threshold.sh` | UserPromptSubmit, for a role in `relay.tsv` | Past the role's threshold, tells it to write its relay when it closes the topic. It never blocks. |
-| `weekly-cap.sh` | PreToolUse on every tool, and UserPromptSubmit | Once the week reaches the cap in `weekly-cap`, refuses every tool and every prompt until the weekly reset. The coordinator still takes a founder's prompt and answers without tools. |
+| `weekly-cap.sh` | PreToolUse on every tool, and UserPromptSubmit | Once the week reaches the cap in `weekly-cap`, refuses every tool and every prompt until the weekly reset. With a cap in `session-cap`, does the same once the five-hour window reaches it, until that window resets. The coordinator still takes a founder's prompt and answers without tools. |
 
 The guard drops each redirection with its target, cuts the command at `;`, `&`, `|`, parentheses and backticks, and reads it twice: with quotes dropped, and with each quoted word kept whole. A command with a substitution (`$(...)` or backticks) gets two more readings, with each substitution as one word, so `git push origin "$(git branch --show-current)" -f` still counts as a forced push. It blocks:
 
@@ -170,7 +170,7 @@ The guard drops each redirection with its target, cuts the command at `;`, `&`, 
 - `git worktree remove --force`, and `git worktree remove` from anyone but the coordinator;
 - `docker compose down -v`, `docker compose rm -v` (also as `docker-compose`), `docker rm -v` or `docker container rm -v`, `docker volume rm`, `docker volume remove` or `docker volume prune`, and `docker system prune --volumes`, with `--volumes` in place of `-v` too;
 - `claude -p` or `claude --print`, and `founder-mode <role>`, from any session but the coordinator: a session started from a session's shell runs outside the launcher. The launcher's own subcommands (`init`, `stalled`, `delegations`, `mail`, `db`) pass;
-- from any session, a shell write to `weekly-cap`: a redirection, or `tee`, `cp`, `mv`, `rm`, `touch`, `truncate`, `ln`, `install`, `dd` or `sed -i` on the file. Reading the cap passes.
+- from any session, a shell write to `weekly-cap` or `session-cap`: a redirection, or `tee`, `cp`, `mv`, `rm`, `touch`, `truncate`, `ln`, `install`, `dd` or `sed -i` on the file. Reading a cap passes. The launcher's deny rules keep both files out of reach of Edit and Write too.
 
 The guard also blocks a call it can't read, when `jq` is missing or the input isn't JSON.
 
@@ -197,6 +197,8 @@ In a file of `sourced.txt`, every prose paragraph, and every `\bibitem` in LaTeX
 
 The weekly cap needs two files under `$FM_HOME`: `weekly-cap`, with the cap as a whole percentage, and `state/usage.json`, a reading of the account's weekly meter (`{"seven_day": {"utilization": 81, "resets_at": <epoch seconds>}, "read_at": <epoch seconds>}`). Founder Mode ships no program that writes the reading: the meter that `/usage` shows has no documented API. Without both files, a reading under two hours old and a reset still ahead, the hook does nothing. With a cap but no such reading, the cap is not enforced, so the coordinator's prompt gets a note that says so, at most once every 30 minutes.
 
+The session cap is optional. Put a whole percentage in `$FM_HOME/session-cap` when a founder needs the rest of the five-hour window, and remove the file when they don't. The hook reads `"five_hour": {"utilization": 91, "resets_at": <epoch seconds>}` from the same `state/usage.json`, with the same two-hour limit on its age. The note about a missing reading covers the weekly cap only.
+
 Three switches outside the hooks turn them all off, the guard and the send gate included, as `--safe-mode` and `--bare` do. They are `disableAllHooks` in your user, project or local settings, and `CLAUDE_CODE_SAFE_MODE` or `CLAUDE_CODE_SIMPLE` in your shell. The launcher sets `disableAllHooks` to false in `--settings` and starts the session with both variables empty. It warns on stderr when your shell sets either variable or your user settings set `disableAllHooks`. A `disableAllHooks` in managed settings still wins.
 
 Claude Code lets a call through when its hook can't start or times out, unless the hook sets `onFailure: "block"` (2.1.295 and later). Four PreToolUse entries set it: the guard, the outbound gate on drafts, the one-send hook and the founder-mail gate. Claude Code blocks the call when one of those scripts is missing, crashes or times out. The guard's timeout is 30 seconds. On Linux with bash 5.3 it read 1 MB in 4 to 7 seconds, whether the command held plain text, quotes, substitutions, lines split with a backslash, `gh` calls or `gh api` calls.
@@ -208,6 +210,12 @@ The launcher passes `$FM_HOME/plugins/<role file>` with `--plugin-dir` to a memb
 ### Stalled sessions
 
 `founder-mode stalled` lists the roles whose last conversation entry is an API error, such as a usage limit, and says whether each process is alive. It reads local files and costs no tokens. The coordinator's hook runs it on every prompt and names the live ones. After a reset, the coordinator wakes each with a message and asks a founder to resume the isolated role, which takes no messages. A closed session needs a relaunch.
+
+### Git checks
+
+`founder-mode conflicts <head> [path...]` runs in a repository and checks the head against every remote branch that touches the same files, or the paths you name. It prints each `git merge-tree --write-tree` command with its output, so a session quotes evidence when it says a branch merges clean. A conflict that the base branch (`--base`, default `origin/main`) already has with that branch, and that the head makes no bigger, is reported as already there and doesn't count. `--authors '<regex>'` keeps the branches with a commit by a matching author name since the base, such as the other founder's. It exits 0 with no new conflict, 1 with one, 2 on an error, and needs a git whose `merge-tree` takes `--write-tree` (tested with 2.53).
+
+`founder-mode unsynced [repo...]` lists what would stay on this machine only: worktrees with changes or unpushed commits, local branches that no remote has, and stashes. It counts and never prints file names. Without arguments it reads `$FM_HOME/repos.txt`, one path per line. It exits 0 when nothing is left and 1 when something is. Run it before the sessions close for the night, so the other founder can pick up from the remote.
 
 ### Subagent tiers
 

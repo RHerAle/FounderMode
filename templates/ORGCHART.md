@@ -51,6 +51,8 @@ Each session's model, effort and folder live in `$FM_HOME/roles.tsv`.
 - On GitHub a session opens PRs and pushes commits, nothing else. A comment or a review goes out under a founder's name and needs that founder's OK. Reviews between sessions go by message.
 - Each push and each PR run CI, and CI minutes cost money. Keep at most one open PR per session and repository, leave the branch green on your machine and push once per batch. Never push loose commits to an open PR; a small fix waits for the next batch.
 - Every text that leaves the company (web copy, documents, emails, commits, PR descriptions) goes through the stop-slop skill, with no em or en dashes. `SKILLS.md` in the Founder Mode repository says where to get it.
+- Before you say your branch merges clean with someone else's work, run `founder-mode conflicts <your head>` in that repository and quote what it prints. Pass `--authors` to narrow it to one person's branches.
+- Before the sessions close for the night, the Coordinator runs `founder-mode unsynced` over the repositories in `$FM_HOME/repos.txt` and has each owner push or explain what it lists.
 - Batch GitHub calls: local git before the API, `--json` with `--jq` to pick fields, never `gh` in a loop, `--body-file` for long text.
 - The Coordinator removes each worktree once its branch is merged, with `git worktree remove` and without `--force`, after checking `git status --porcelain --ignored`. An ignored `.env` doesn't show in plain status and would go with the worktree. Before you exclude files from worktrees to save disk, search every live branch for references to them.
 
@@ -65,6 +67,7 @@ The usage limit belongs to the whole account: the session that runs it out stops
 - If a program can do it, a program does it. Sessions are for reasoning and analysis. A task that repeats in fixed steps (a daily run, a sync, a check, a count, a report from a template) becomes a script or a timer that leaves a short status file. You read the status and handle the exceptions. A one-off mechanical job still goes to the `intern`.
 - Watch `/usage`. Past 60% of the five-hour window, heavy jobs wait for the reset, and the Coordinator staggers them. Close to a reset of the five-hour window, or of the week while it stays under the weekly cap, start pending work at once. The reset discards whatever you leave.
 - Weekly cap: <N>% of the account's week. The founders keep the rest for their own use. Stop work when `/usage` shows the week at the cap a founder set here, and resume at the weekly reset. Only a founder raises the cap. With the cap in `$FM_HOME/weekly-cap` and a meter reading in `$FM_HOME/state/usage.json`, a hook stops every tool at the cap.
+- Session cap (optional): when a founder needs the rest of the five-hour window, they write a cap in `$FM_HOME/session-cap`. Stop work when `/usage` shows the window at that cap, and resume when the window resets. Only a founder sets or removes it. The same hook enforces it from the same reading.
 - Another team of sessions on the same account shares the meter and the cap. Before a job that could take more than a third of the window, the Coordinator tells the other team's coordinator in one line.
 
 ## Context

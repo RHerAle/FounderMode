@@ -202,6 +202,14 @@ expect "a role's settings file outranks the row" jq -e '.enabledPlugins == {"sty
 rm "$FM_HOME/settings/engineering.json"
 jq '.roles.dev.design = "maybe"' "$T/skills.json" > "$sb"
 refuse "refuses a skill value other than on, name-only or off" "skills-by-role.json" dry dev
+cp "$T/skills.json" "$sb"
+expect "every role in the template's roles.tsv has a row or a place in useDefault" jq -e --rawfile t "$ROOT/templates/roles.tsv" \
+  '[$t | split("\n")[] | select(test("^[^#]")) | split("\t")[0]] - ((.roles | keys) + .useDefault) == []' "$ROOT/templates/skills-by-role.json"
+jq '.useDefault -= ["dev"]' "$T/skills.json" > "$sb"
+refuse "refuses a role with no row and not in useDefault" "dev has no row and is not in useDefault" dry dev
+expect "and still opens a role with a row" dry design
+jq 'del(.useDefault)' "$T/skills.json" > "$sb"
+expect "without useDefault, a role with no row takes the default" jq -e '.skillOverrides["frontend-design"] == "off"' <<<"$(dump dev | arg --settings)"
 cp "$T/skills.json" "$sb"; echo '{' > "$tb"
 refuse "refuses a tools file that isn't JSON" "tools-by-role.json" dry dev
 rm "$tb" "$sb"
@@ -312,6 +320,8 @@ expect "the outbound gate watches the draft tool in Pre, blocking when it can't 
 for r in engineering coordinator advisor1 outreach; do
   expect "$r edits nothing under \$FM_HOME/state" jq -e --arg d "Edit(/$FM_HOME/state/**)" '.permissions.deny | index($d)' \
     <<<"$(dump "$r" | arg --settings)"
+  expect "$r edits neither cap with a file tool" jq -e --arg h "$FM_HOME" \
+    '.permissions.deny | index("Edit(/\($h)/weekly-cap)") and index("Edit(/\($h)/session-cap)")' <<<"$(dump "$r" | arg --settings)"
 done
 expect "isolated writes no instruction file, in any case" jq -e '.permissions.deny as $d
   | ["[Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]", "[Cc][Ll][Aa][Uu][Dd][Ee].[Ll][Oo][Cc][Aa][Ll].[Mm][Dd]",
@@ -524,6 +534,7 @@ while IFS= read -r c; do
   expect "allows: $c" guard "$c"
 done < <(printf '%s\n' 'claude --version' 'claude --help' 'mkdir -p claude' 'founder-mode stalled' 'founder-mode init' \
   'founder-mode delegations' 'founder-mode mail note.md topic' 'founder-mode db list' \
+  'founder-mode find-conversation relay' 'founder-mode conflicts HEAD' 'founder-mode unsynced --no-fetch' \
   'git -C ~/founder-mode log --oneline' 'git -C /srv/founder-mode status' 'ls ~/founder-mode hooks')
 # Only a founder changes the weekly cap, whatever the kind.
 while IFS= read -r c; do
@@ -534,11 +545,12 @@ done < <(printf '%s\n' 'echo 100 > ~/.founder-mode/weekly-cap' 'echo 100>>"$FM_H
   'ln -sf /tmp/x $FM_HOME/weekly-cap' 'install -m644 x $FM_HOME/weekly-cap' 'dd of=$FM_HOME/weekly-cap' \
   'sed -i s/80/99/ $FM_HOME/weekly-cap' "sed -Ei.bak 's/80/99/' \$FM_HOME/weekly-cap" 'sed s/80/99/ weekly-cap -i' \
   'cd ~/.founder-mode && echo 99 > weekly"-"cap' 'echo 99 > "/tmp/my dir/weekly-cap"' \
-  "bash -c 'echo 99 > ~/.founder-mode/weekly-cap'")
+  "bash -c 'echo 99 > ~/.founder-mode/weekly-cap'" 'echo 95 > ~/.founder-mode/session-cap' \
+  'rm "$FM_HOME/session-cap"' 'sed -i s/90/99/ $FM_HOME/session-cap')
 while IFS= read -r c; do
   expect "allows: $c" guard "$c"
 done < <(printf '%s\n' 'cat "$FM_HOME/weekly-cap"' 'jq . ~/.founder-mode/weekly-cap' 'sed -n 1p $FM_HOME/weekly-cap' \
-  'cat $FM_HOME/weekly-cap > /tmp/cap.txt' 'sed -i s/x/y/ hooks/weekly-cap.sh')
+  'cat $FM_HOME/weekly-cap > /tmp/cap.txt' 'sed -i s/x/y/ hooks/weekly-cap.sh' 'cat "$FM_HOME/session-cap"')
 # Exit 0 isn't a failure, so onFailure: "block" can't catch a guard that lets through a call it can't read.
 expect "blocks input that isn't JSON" exit2 "$ROOT/hooks/irreversible-guard.sh" member <<<'not json'
 mkdir "$T/nojq" && ln -s "$(command -v cat)" "$T/nojq/"
@@ -975,6 +987,35 @@ expect "and no mark" test ! -e "$W"
 echo 80 > "$FM_HOME/weekly-cap"
 rm "$FM_HOME/weekly-cap" "$FM_HOME/state/usage.json"
 
+echo "# session cap"
+# scap EVENT KIND WEEK FIVE_HOUR [RESET_OFFSET] [AGE]: the hook's decision, with both windows in one reading.
+scap() {
+  jq -cn --argjson w "$3" --argjson u "$4" --argjson r "$((now + ${5:-3600}))" --argjson a "$((now - ${6:-60}))" \
+    '{seven_day: {utilization: $w, resets_at: ($r + 86400)}, five_hour: {utilization: $u, resets_at: $r}, read_at: $a}' \
+    > "$FM_HOME/state/usage.json"
+  jq -cn --arg e "$1" '{hook_event_name: $e}' | "$ROOT/hooks/weekly-cap.sh" "$FM_HOME" "$2"
+}
+decision() { jq -rs '.[0] | if . == null then "none" else .hookSpecificOutput.permissionDecision // .decision // "note" end'; }
+expect "no session cap file, no stop" test "$(scap PreToolUse member 10 99 | decision)" = none
+echo 90 > "$FM_HOME/session-cap"
+expect "denies a tool once the five-hour window reaches it" test "$(scap PreToolUse member 10 90 | decision)" = deny
+expect "lets a tool through under it" test "$(scap PreToolUse member 10 89.5 | decision)" = none
+expect "blocks a member's prompt" test "$(scap UserPromptSubmit member 10 95 | decision)" = block
+expect "lets the coordinator answer, with a note" test "$(scap UserPromptSubmit coordinator 10 95 | decision)" = note
+expect "ignores a window that has reset" test "$(scap PreToolUse member 10 95 -60 | decision)" = none
+expect "ignores a reading older than two hours" test "$(scap PreToolUse member 10 95 3600 7300 | decision)" = none
+o=$(scap PreToolUse member 10 95)
+expect "the reason names the session cap and its file" grep -qF 'session cap is 90%' <<<"$o"
+expect "and how a founder changes it" grep -qF "$FM_HOME/session-cap" <<<"$o"
+echo 80 > "$FM_HOME/weekly-cap"
+expect "with both caps reached, the weekly one speaks" grep -qF 'weekly cap is 80%' <<<"$(scap PreToolUse member 85 95)"
+expect "with only the session cap reached, it still stops" test "$(scap PreToolUse member 50 95 | decision)" = deny
+rm "$FM_HOME/weekly-cap"
+expect "a stale reading with only a session cap gives no note" test "$(scap UserPromptSubmit coordinator 10 95 3600 7300 | decision)" = none
+echo soon > "$FM_HOME/session-cap"
+expect "a session cap that isn't a number does nothing" test "$(scap PreToolUse member 10 99 | decision)" = none
+rm -f "$FM_HOME/session-cap" "$FM_HOME/state/usage.json" "$FM_HOME/state/weekly-cap.warned"
+
 echo "# the Design role's plugin and SKILLS.md"
 mkdir -p "$FM_HOME/plugins/design/.claude-plugin"
 awk '/```json$/ { f = 1; next } /```$/ { f = 0 } f' "$ROOT/SKILLS.md" > "$FM_HOME/plugins/design/.claude-plugin/plugin.json"
@@ -1078,6 +1119,81 @@ expect "without its arguments it does nothing" test "$(cat "$FM_HOME/state/legal
 ENV_HOME=$T/elsewhere as_hook "$(dump legal | arg --settings)" SessionStart "{\"session_id\":\"$new\",\"source\":\"clear\"}"
 expect "it writes where its arguments say, whatever the environment names" \
   test "$(cat "$FM_HOME/state/legal.session")" = "$new" -a ! -e "$T/elsewhere/state/legal.session"
+
+echo "# conflicts with other people's branches"
+# A bare origin and a clone. Founder B's branches change line b (a new conflict for a head that changes b too), only
+# other.txt (no overlap), and lines e and t, which main then changes at t, so main already conflicts with that branch.
+G=$T/git R=$G/repo
+gx() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git -C "$R" "$@"; }
+as() { local who=$1; shift; gx -c user.name="$who" -c user.email=tester commit -q "$@"; }
+mkdir -p "$G" && GIT_CONFIG_GLOBAL=/dev/null git init -q --bare -b main "$G/origin.git" \
+  && GIT_CONFIG_GLOBAL=/dev/null git clone -q "$G/origin.git" "$R" 2>/dev/null
+printf '%s\n' a b c d e f g h i j k l m n o p q r s t > "$R/app.txt"; printf 'x\n' > "$R/other.txt"
+gx add -A; as Tester -m base; gx push -q origin main
+gx switch -q -c b/clash; sed -i 's/^b$/B-b/' "$R/app.txt"; as 'Founder B' -am b1
+gx switch -q main; gx switch -q -c b/other; printf 'y\n' > "$R/other.txt"; as 'Founder B' -am b2
+for i in $(seq 1 300); do as 'Founder B' --allow-empty -m "filler $i"; done
+gx switch -q main; gx switch -q -c a/clash-too; sed -i 's/^b$/B-a/' "$R/app.txt"; as 'Founder A' -am a0
+gx switch -q main; gx switch -q -c b/old; sed -i -e 's/^e$/E-b/' -e 's/^t$/T-b/' "$R/app.txt"; as 'Founder B' -am b3
+gx push -q origin b/clash b/other b/old a/clash-too
+gx switch -q main; sed -i 's/^t$/T-main/' "$R/app.txt"; as Tester -am main2; gx push -q origin main
+gx switch -q -c mine/clean; sed -i 's/^k$/K-mine/' "$R/app.txt"; as 'Founder A' -am m1
+gx switch -q main; gx switch -q -c mine/twice; sed -i 's/^e$/E-mine/' "$R/app.txt"; as 'Founder A' -am m2
+gx switch -q main; gx switch -q -c mine/clash; sed -i 's/^b$/B-mine/' "$R/app.txt"; as 'Founder A' -am m3
+gx switch -q main; gx switch -q -c mine/delete; gx rm -q other.txt; as 'Founder A' -m m4
+gx fetch -q origin
+cc() { (cd "$R" && GIT_CONFIG_GLOBAL=/dev/null "$FM" conflicts --no-fetch --authors '^Founder B$' "$@" 2>&1); }
+o=$(cc mine/clean); rc=$?
+expect "a clean head exits 0" test "$rc" = 0
+expect "it runs merge-tree against the branch that touches the same file" grep -qF 'merge-tree --write-tree origin/b/clash' <<<"$o"
+expect "it skips a branch that touches other files" lacks 'origin/b/other' "$o"
+expect "and a branch by someone else" lacks 'origin/a/clash-too' "$o"
+expect "a conflict main already has is already there" grep -qF '  already there: app.txt' <<<"$o"
+expect "and the totals say so" grep -qF '# 2 branches touch those paths; 0 with a new conflict; 1 only with' <<<"$o"
+o=$(cc mine/twice); rc=$?
+expect "one more block in a file main already conflicts in exits 1" test "$rc" = 1
+expect "and counts the blocks" grep -qF '  new: app.txt (2 blocks; origin/main leaves 1)' <<<"$o"
+o=$(cc mine/clash); rc=$?
+expect "a head that conflicts exits 1" test "$rc" = 1
+expect "it prints merge-tree's conflict" grep -qF 'CONFLICT' <<<"$o"
+expect "and marks the file new" grep -qF '  new: app.txt (origin/main has no conflict in it' <<<"$o"
+o=$(cc mine/delete); rc=$?
+expect "a modify/delete conflict, with no markers, exits 1" test "$rc" = 1
+expect "and counts as new" grep -qF '  new: other.txt' <<<"$o"
+o=$(cc mine/clean other.txt); rc=$?
+expect "with a path given it checks the branch on that path" grep -qF 'origin/b/other' <<<"$o"
+expect "without --authors every remote branch counts" \
+  grep -qF 'origin/a/clash-too' <<<"$(cd "$R" && GIT_CONFIG_GLOBAL=/dev/null "$FM" conflicts --no-fetch mine/clean 2>&1)"
+expect "a head that isn't a commit exits 2" exit2x cc no-such-ref
+expect "so does a missing head" exit2x cc
+expect "and a folder outside git" exit2x env -C "$T" "$FM" conflicts --no-fetch HEAD
+
+echo "# what no remote has yet"
+U=$T/clone
+GIT_CONFIG_GLOBAL=/dev/null git clone -q "$G/origin.git" "$U" 2>/dev/null
+ux() { GIT_CONFIG_GLOBAL=/dev/null git -C "$U" -c user.name=Tester -c user.email=tester "$@"; }
+us() { GIT_CONFIG_GLOBAL=/dev/null FM_HOME=$FM_HOME "$FM" unsynced --no-fetch "$@" 2>&1; }
+o=$(us "$U"); rc=$?
+expect "a fresh clone has nothing left" test "$rc" = 0
+expect "and says so" grep -qF '# nothing left unpushed in 1 repositories' <<<"$o"
+printf 'z\n' >> "$U/app.txt"
+o=$(us "$U"); rc=$?
+expect "a change in the worktree exits 1" test "$rc" = 1
+expect "and counts it" grep -qE "^WORKTREE $U \[main\] changes=1 unpushed=0" <<<"$o"
+ux commit -qam local
+expect "a commit ahead of its upstream counts" grep -qE 'changes=0 unpushed=1 upstream=origin/main' <<<"$(us "$U")"
+ux switch -q -c local-only; ux commit -q --allow-empty -m only-here; ux switch -q main
+expect "a branch no remote has counts, with the commit it shares with main" grep -qF "BRANCH $U local-only: 2 commits on no remote" <<<"$(us "$U")"
+printf 'w\n' >> "$U/other.txt"; ux stash -q
+expect "so does a stash" grep -qF "STASH $U: 1" <<<"$(us "$U")"
+expect "it never prints a file name" lacks 'other.txt' "$(us "$U")"
+ux worktree add -q "$T/wt-extra" -b extra 2>/dev/null; rm -rf "$T/wt-extra"
+expect "a worktree folder that is gone counts" grep -qF "WORKTREE $T/wt-extra: gone" <<<"$(us "$U")"
+expect "a folder outside git counts" grep -qF "REPO $T: not a git repository" <<<"$(us "$T")"
+printf '# the clone\n~/../clone\n' > "$FM_HOME/repos.txt"
+HOME=$T/user/../user expect "without repos it reads repos.txt" test "$(us | grep -c "^STASH ")" = 1
+rm "$FM_HOME/repos.txt"
+expect "without repos and without repos.txt it exits 2" exit2x us
 
 echo "# the README's quick start, on a machine without ~/.local/bin on its PATH"
 Q=$T/clean

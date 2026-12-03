@@ -337,6 +337,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** A founder who installs those can add a `sandbox` section to `settings/advisor.json`, which the launcher merges into the advisors' settings.
 - **Where:** `settings/advisor.json` under `$FM_HOME`. No mechanism in the templates.
 
+### A chat channel takes orders from one user id
+
+- **What happened:** The founders opened a chat server shared by both founders, a bot for the coordinator and the other founder's own agent, so a founder could direct the work from the chat. A display name, a webhook or another bot can each pass for a founder there, and a stolen chat account would carry a founder's authority.
+- **Cause:** A chat message names its author by fields the sender partly controls, and the coordinator would act on whatever woke it.
+- **Fix:** The board set the rules before any order went through. An order is a message addressed to the bot, by mention or reply, whose author id is the founder's, with no webhook id, not from a bot, and in the configured server and channel; code checks all four. A message edited after the founder's OK no longer counts. A request from anyone else becomes the bot's own message, and the founder confirms that one. Chat orders direct work only: no merge, deploy, spending, signature or outside send, no change to the session system, no lifting of a restriction and no relaunch, which stay at the terminal. The session that answers in the channel reads only the facts files, through a query limited to them, and every answer passes an outbound filter. The bot's token sits in a folder every session is denied, wake-ups have a daily cap, and replies and orders opened only after a list of negative tests passed: another id, a webhook with the founder's name, an edit after the OK, a direct message, the cap reached.
+- **Where:** No mechanism in this repository; the bot is specific to one chat service.
+
 ## Messages between sessions
 
 ### Measure before you claim
@@ -395,6 +402,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** Everything in the isolated role's folder is data, `kit/` included, and whoever puts a file in `kit/` keeps the original outside that folder.
 - **Where:** `templates/ORGCHART.md` (Talking between sessions), `templates/roles/finance.md`. No mechanism.
 
+### A folder-confined session needs a guard, not a read block
+
+- **What happened:** A design session was confined to its own folder so that no earlier work would bias it, and it kept a shell. A test showed that it could still read any file: a script it wrote in its folder ran without a prompt and opened paths outside.
+- **Cause:** Claude Code's read block (`blockReadsOutsideWorkingDirectories`, present in 2.1.335) checks the paths a command names, not what a program does once it runs.
+- **Fix:** A PreToolUse guard on every tool that only denies, and denies when it fails. It refuses inline code, interpreters other than reviewed scripts in the folder, programs that reach outside by themselves, paths outside the folder in any command that runs, reads, writes, links, copies or redirects, git beyond local commands, and messages to other sessions. A second confined role without that guard was told plainly that its read block is not a wall.
+- **Where:** No mechanism in this repository. The isolated role here gets no shell (`--tools` in `bin/founder-mode`), which closes this path.
+
+### Attachments reach the isolated role through a gate
+
+- **What happened:** A founder asked that the isolated mail role be able to download attachments.
+- **Cause:** An attachment is outside content twice over: its text can carry instructions, and its file can carry code.
+- **Fix:** A hook lets a download through only when the call names the file and its extension is on a short list (PDF, office documents, images, plain text), never macro formats, archives, executables, HTML or SVG. After the download it copies the file into a new empty folder per attachment, read-only, checks that the content starts like the type its name claims, refuses an office file that holds macros, and logs each download with its hash. Nobody runs an attachment, and whoever reads it treats it as data.
+- **Where:** No mechanism in this repository: the hook depends on where one mail connector stores downloads, which its documentation doesn't state.
+
 ### An update replaces the whole field
 
 - **What happened:** The coordinator added a line to the notes of two items on the shared task board. It wrote the field from the 200 to 300 characters the listing showed, and the rest of the earlier text was gone. A founder's decisions lived in those notes, and they came back only from an export taken that afternoon.
@@ -438,6 +459,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Cause:** The hook must not block work on a stale number, so it does nothing. Nothing told that case apart from a week under the cap.
 - **Fix:** With a cap set and no fresh reading, the coordinator's prompt gets a note that the cap is not applied and since when, at most once every 30 minutes. Tool calls and the other roles see nothing new.
 - **Where:** `hooks/weekly-cap.sh`, `tests/smoke.sh`.
+
+### A founder can hold back part of the five-hour window
+
+- **What happened:** A founder needed the account for their own work during a busy afternoon and asked the sessions to stop at 90% of the five-hour window. The weekly cap had no say over that window.
+- **Cause:** The five-hour window and the week are separate meters, and the only cap watched the week.
+- **Fix:** An optional `session-cap` file holds a cap for the five-hour window. The cap hook reads it from the same reading as the weekly cap, stops every tool and every prompt at it, and lifts at that window's reset. Like the weekly cap, only a founder writes it: the guard blocks a shell write and the launcher denies Edit and Write on both files.
+- **Where:** `hooks/weekly-cap.sh`, `hooks/irreversible-guard.sh`, `bin/founder-mode`, `templates/ORGCHART.md` (Pace), `tests/smoke.sh`.
 
 ### Two teams on one account
 
@@ -495,6 +523,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** No timer runs inside a working session. A recurring job goes in a script under the system's scheduler, or in a one-shot `claude -p` session with only the tools it needs. Only the coordinator keeps the timer tools and skills.
 - **Where:** `templates/tools-by-role.json`, `templates/skills-by-role.json`, `templates/ORGCHART.md` (Context).
 
+### A new role starts without its skills
+
+- **What happened:** A founder added a role for web design, and it started with the design skills switched off.
+- **Cause:** The role had no row in the skills file, so it took the default row, which turns the design skills off for everyone else.
+- **Fix:** The skills file lists in `useDefault` the roles that take the default row on purpose. The launcher refuses a role that has neither its own row nor a place on that list, and says which to add. A file without `useDefault` keeps the old behavior.
+- **Where:** `bin/founder-mode`, `templates/skills-by-role.json`, `tests/smoke.sh`.
+
 ### `skillOverrides` and `claudeMdExcludes` work through `--settings`
 
 - **What happened:** The board couldn't tell whether the two settings would apply from the launcher's `--settings` value, since the documentation shows them in settings files.
@@ -513,13 +548,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 
 - **What happened:** The coordinator ran on a 1M window and made 41% of the team's cache reads, with a mean context of 264k in its main conversation. After a compaction, a conversation restarted from a floor of 85k to 124k tokens, and the summary in it took only 4k to 10k.
 - **Cause:** A compaction keeps the summary and sends again everything the session carries, and the conversation grows back to the window.
-- **Fix:** The coordinator moved to 300k. One role tries a relay for a week: past a threshold a hook warns, and when the role closes a topic it writes a relay from a fixed template. The coordinator closes the old session and relaunches the role with `--new`. The new session reads the relay and searches the old transcript with `founder-mode find-conversation`, which returns capped fragments of the role's own conversations. A founder's orders go in the relay word for word, with where they are, and no authorization carries over. Compaction stays as the safety net. No results yet.
+- **Fix:** The coordinator moved to 300k. One role tries a relay for a week: past a threshold a hook warns, and when the role closes a topic it writes a relay from a fixed template. The coordinator closes the old session and relaunches the role with `--new`. The new session reads the relay and searches the old transcript with `founder-mode find-conversation`, which returns capped fragments of the role's own conversations. A founder's orders go in the relay word for word, with where they are, and no authorization carries over. Compaction stays as the safety net. The next entry has the results.
 - **Where:** `templates/relay.md`, `templates/relay.tsv`, `hooks/relay-threshold.sh`, `bin/find-conversation`, `templates/roles.tsv`.
 
 - **What happened:** A role on the strongest model ran the same daily job by hand, and each run cost a turn on that model over its whole context. A founder ruled that anything programmable becomes software, and that sessions are for reasoning and analysis.
 - **Cause:** Nothing sent recurring work to a program, so it fell to the session that owned it.
 - **Fix:** A recurring job with fixed steps runs from a timer or a script that commits its output and leaves a short status file. The session reads the status and steps in on a failure. Each role lists what it repeats, and the coordinator sets the order to build it.
 - **Where:** `templates/ORGCHART.md` (Pace). No mechanism.
+
+### The relay and the trims, measured
+
+- **What happened:** The team compared the eight days before the relay pilot, the coordinator's 300k window and the lean-request trims with the three weeks after. Cache read per request fell 13.2% across all sessions. The relay pilot role went from 13.1 to 1.0 compactions a week, and its cache read per request fell 42%. The coordinator's floor after a compaction fell 26%, but its compactions went from 20 to 27 a week.
+- **Cause:** The relay replaces compactions with fresh conversations that start small. A smaller window brings the floor down and makes the coordinator reach it more often. The trims can't be told apart from the rest: in the same weeks the org chart that every session loads grew by about half, and subagents, which start much smaller than a main conversation, went from 17% to 23% of requests, so part of the fall comes from that mix.
+- **Fix:** Keep the relay for the pilot role and try it on other working roles one at a time, each measured against its own baseline. Measure a trim on its own, with the fixed context held still and subagent requests counted apart. The comparison had no cost figures, so read these as tokens, not money.
+- **Where:** `templates/relay.tsv`, `hooks/relay-threshold.sh`, `templates/tools-by-role.json`, `templates/skills-by-role.json`. No mechanism for the measurement.
 
 ### A subagent runs at the session's model and effort
 
@@ -627,6 +669,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Cause:** The workflow had no path filter, so any change started every job.
 - **Fix:** Skip the expensive jobs with a path filter for the documentation folders. The checks that read the documents need to keep running: a filter on the whole workflow skips them too, right when a docs change can break them. Keep them in a small job without the filter. If the branch requires the skipped jobs to pass, a docs-only PR can't merge until they report.
 - **Where:** No mechanism; it lives in each repository's workflow files.
+
+### Check each approved head against the other founder's branches
+
+- **What happened:** In one night the coordinator logged three approved heads, and before each it checked by hand whether the head would conflict with the other founder's open branches. One head conflicted with eight of them, all in one shared notices file, and its owner moved the text before the merge. A review of the first script found two conflicts it missed: a file the head deletes and the other branch changes, and a binary file.
+- **Cause:** The check meant listing that founder's branches, keeping the ones that touch the same files and merging each, which takes a session's turns and invites a guess. A modify/delete or a binary conflict leaves no conflict markers to count.
+- **Fix:** `founder-mode conflicts` runs `git merge-tree` of the head against each remote branch that touches the same files, optionally only those by given authors, and prints the commands and their output. It compares each result with the same merge from the base branch, so a conflict the base already has doesn't count against the head. A file counts as already there only when the base conflicts in it too, which catches the conflicts without markers.
+- **Where:** `bin/conflict-check.sh`, `templates/ORGCHART.md` (Shared rules), `tests/smoke.sh`.
+
+### Push everything before the night
+
+- **What happened:** A founder asked that everything be pushed before the sessions closed for the night, so the other founder could carry on from the remote.
+- **Cause:** Work can sit in a worktree with uncommitted changes, in a local branch never pushed or in a stash, and nothing listed those across every repository and worktree.
+- **Fix:** `founder-mode unsynced` lists, per repository, the worktrees with changes or unpushed commits, the branches no remote has and the stashes. It counts and prints no file names, because some repositories hold files no session should open. The Coordinator runs it before closing, and each owner pushes or explains.
+- **Where:** `bin/unsynced.sh`, `templates/ORGCHART.md` (Shared rules), `tests/smoke.sh`.
 
 ### A hook's test can break every worktree
 

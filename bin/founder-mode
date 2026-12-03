@@ -13,6 +13,8 @@
 #   founder-mode summary [--dry]                       rewrite the org chart's "today" block from facts/ (bin/facts-summary)
 #   founder-mode retire "<old>" "<new>" --by R --source S [--dry]   retire a phrase and open an item per owner (bin/retire)
 #   founder-mode find-conversation "<text>" | --list   search the role's previous conversation (bin/find-conversation)
+#   founder-mode conflicts [opts] <head> [path...]     would the head conflict with others' open branches (bin/conflict-check.sh)
+#   founder-mode unsynced [--no-fetch] [repo...]       what no remote has yet: changes, commits, stashes (bin/unsynced.sh)
 #
 # FM_HOME           where the org chart, roles and state live (default ~/.founder-mode)
 # FM_DRY_RUN=1      print the claude command and change nothing
@@ -47,7 +49,7 @@ alive() {
 usage() {
   local roles=
   [ -f "$FM_HOME/roles.tsv" ] && roles=$(awk -F'\t' '!/^#/ && NF { printf "%s%s", s, $1; s = "|" }' "$FM_HOME/roles.tsv")
-  echo "usage: founder-mode init | stalled [--hook] | delegations [<id> <status> [note]] | mail <file> <topic> | db <order> [args] | summary [--dry] | retire <old> <new> --by <role> --source <s> [--dry] | find-conversation <text> | ${roles:-<role>} [-r [id] | --new] [args]" >&2
+  echo "usage: founder-mode init | stalled [--hook] | delegations [<id> <status> [note]] | mail <file> <topic> | db <order> [args] | summary [--dry] | retire <old> <new> --by <role> --source <s> [--dry] | find-conversation <text> | conflicts <head> [path...] | unsynced [repo...] | ${roles:-<role>} [-r [id] | --new] [args]" >&2
   exit 2
 }
 
@@ -79,6 +81,8 @@ case ${1:-} in
   summary|retire|find-conversation)
     c=$1; shift; [ "$c" = summary ] && c=facts-summary
     command -v python3 >/dev/null || die "$c needs python3"; FM_HOME=$FM_HOME exec "$ROOT/bin/$c" "$@" ;;
+  conflicts) shift; exec "$ROOT/bin/conflict-check.sh" "$@" ;;
+  unsynced) shift; FM_HOME=$FM_HOME exec "$ROOT/bin/unsynced.sh" "$@" ;;
   ''|-h|--help) usage ;;
 esac
 
@@ -186,9 +190,10 @@ sp=${sp//'$FM_HOME'/$FM_HOME}
 allowed=Write,Edit
 hooks='{}' gate='{}'
 # No role edits $FM_HOME/state with a file tool: it holds the approved send texts, the mail unlocks, the outbound log
-# and the launcher's own records, which the hooks and the founders write from a shell. An Edit rule covers Write and
-# NotebookEdit, and deny rules hold in bypass mode (tested with Claude Code 2.1.322).
-fixed=$(jq -cn --arg s "$FM_HOME/state/**" '{permissions: {deny: ["Edit(/\($s))"]}}')
+# and the launcher's own records, which the hooks and the founders write from a shell. Nor the two caps, which only a
+# founder sets (the guard covers the shell). An Edit rule covers Write and NotebookEdit, and deny rules hold in bypass
+# mode (tested with Claude Code 2.1.322).
+fixed=$(jq -cn --arg h "$FM_HOME" '{permissions: {deny: ["Edit(/\($h)/state/**)", "Edit(/\($h)/weekly-cap)", "Edit(/\($h)/session-cap)"]}}')
 # Set here and not in a template, so no edit can drop it: the isolated role writes none of the files that Claude Code
 # loads by itself as instructions (CLAUDE.md, CLAUDE.local.md, AGENTS.md and anything under .claude/), in any letter
 # case, since a case-insensitive disk serves claude.md as CLAUDE.md.
@@ -282,6 +287,16 @@ fi
 lean='{}' veto=
 pick='. as $c | (($c.roles.default // {}) + ($c.roles[$r] // {}))'
 if [ -f "$FM_HOME/skills-by-role.json" ]; then
+  # A new role without a row silently takes the default one, which may switch off the very skills it was made for. With a
+  # useDefault list in the file, a role must have a row or be on that list, or it doesn't start.
+  rc=0
+  jq -e --arg r "$role" '(.useDefault | type) != "array" or .roles[$r] != null or (.useDefault | index($r) != null)' \
+    "$FM_HOME/skills-by-role.json" >/dev/null 2>&1 || rc=$?
+  case $rc in
+    0) ;;
+    1) die "skills-by-role.json: $role has no row and is not in useDefault; add one or the other before you launch it" ;;
+    *) die "skills-by-role.json is not valid JSON" ;;
+  esac
   lean=$(jq -c --arg r "$role" "$pick"' | [to_entries[] | .value as $v
       | if ($v | IN("on", "name-only", "off")) then . else error("\(.key): \($v)") end | ($c.groups[.key] // [])[] | {key: ., value: $v}]
     | {skillOverrides: from_entries, skillListingMaxDescChars: ($c.maxDescChars // 250)}' "$FM_HOME/skills-by-role.json") \
