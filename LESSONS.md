@@ -439,6 +439,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** With a cap set and no fresh reading, the coordinator's prompt gets a note that the cap is not applied and since when, at most once every 30 minutes. Tool calls and the other roles see nothing new.
 - **Where:** `hooks/weekly-cap.sh`, `tests/smoke.sh`.
 
+### A founder can hold back part of the five-hour window
+
+- **What happened:** A founder needed the account for their own work during a busy afternoon and asked the sessions to stop at 90% of the five-hour window. The weekly cap had no say over that window.
+- **Cause:** The five-hour window and the week are separate meters, and the only cap watched the week.
+- **Fix:** An optional `session-cap` file holds a cap for the five-hour window. The cap hook reads it from the same reading as the weekly cap, stops every tool and every prompt at it, and lifts at that window's reset. Like the weekly cap, only a founder writes it: the guard blocks a shell write and the launcher denies Edit and Write on both files.
+- **Where:** `hooks/weekly-cap.sh`, `hooks/irreversible-guard.sh`, `bin/founder-mode`, `templates/ORGCHART.md` (Pace), `tests/smoke.sh`.
+
 ### Two teams on one account
 
 - **What happened:** A second team of sessions started on the same account and drew on the same limit.

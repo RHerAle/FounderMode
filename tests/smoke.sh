@@ -312,6 +312,8 @@ expect "the outbound gate watches the draft tool in Pre, blocking when it can't 
 for r in engineering coordinator advisor1 outreach; do
   expect "$r edits nothing under \$FM_HOME/state" jq -e --arg d "Edit(/$FM_HOME/state/**)" '.permissions.deny | index($d)' \
     <<<"$(dump "$r" | arg --settings)"
+  expect "$r edits neither cap with a file tool" jq -e --arg h "$FM_HOME" \
+    '.permissions.deny | index("Edit(/\($h)/weekly-cap)") and index("Edit(/\($h)/session-cap)")' <<<"$(dump "$r" | arg --settings)"
 done
 expect "isolated writes no instruction file, in any case" jq -e '.permissions.deny as $d
   | ["[Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]", "[Cc][Ll][Aa][Uu][Dd][Ee].[Ll][Oo][Cc][Aa][Ll].[Mm][Dd]",
@@ -534,11 +536,12 @@ done < <(printf '%s\n' 'echo 100 > ~/.founder-mode/weekly-cap' 'echo 100>>"$FM_H
   'ln -sf /tmp/x $FM_HOME/weekly-cap' 'install -m644 x $FM_HOME/weekly-cap' 'dd of=$FM_HOME/weekly-cap' \
   'sed -i s/80/99/ $FM_HOME/weekly-cap' "sed -Ei.bak 's/80/99/' \$FM_HOME/weekly-cap" 'sed s/80/99/ weekly-cap -i' \
   'cd ~/.founder-mode && echo 99 > weekly"-"cap' 'echo 99 > "/tmp/my dir/weekly-cap"' \
-  "bash -c 'echo 99 > ~/.founder-mode/weekly-cap'")
+  "bash -c 'echo 99 > ~/.founder-mode/weekly-cap'" 'echo 95 > ~/.founder-mode/session-cap' \
+  'rm "$FM_HOME/session-cap"' 'sed -i s/90/99/ $FM_HOME/session-cap')
 while IFS= read -r c; do
   expect "allows: $c" guard "$c"
 done < <(printf '%s\n' 'cat "$FM_HOME/weekly-cap"' 'jq . ~/.founder-mode/weekly-cap' 'sed -n 1p $FM_HOME/weekly-cap' \
-  'cat $FM_HOME/weekly-cap > /tmp/cap.txt' 'sed -i s/x/y/ hooks/weekly-cap.sh')
+  'cat $FM_HOME/weekly-cap > /tmp/cap.txt' 'sed -i s/x/y/ hooks/weekly-cap.sh' 'cat "$FM_HOME/session-cap"')
 # Exit 0 isn't a failure, so onFailure: "block" can't catch a guard that lets through a call it can't read.
 expect "blocks input that isn't JSON" exit2 "$ROOT/hooks/irreversible-guard.sh" member <<<'not json'
 mkdir "$T/nojq" && ln -s "$(command -v cat)" "$T/nojq/"
@@ -974,6 +977,35 @@ expect "without a cap there is nothing to warn about" test "$(cap UserPromptSubm
 expect "and no mark" test ! -e "$W"
 echo 80 > "$FM_HOME/weekly-cap"
 rm "$FM_HOME/weekly-cap" "$FM_HOME/state/usage.json"
+
+echo "# session cap"
+# scap EVENT KIND WEEK FIVE_HOUR [RESET_OFFSET] [AGE]: the hook's decision, with both windows in one reading.
+scap() {
+  jq -cn --argjson w "$3" --argjson u "$4" --argjson r "$((now + ${5:-3600}))" --argjson a "$((now - ${6:-60}))" \
+    '{seven_day: {utilization: $w, resets_at: ($r + 86400)}, five_hour: {utilization: $u, resets_at: $r}, read_at: $a}' \
+    > "$FM_HOME/state/usage.json"
+  jq -cn --arg e "$1" '{hook_event_name: $e}' | "$ROOT/hooks/weekly-cap.sh" "$FM_HOME" "$2"
+}
+decision() { jq -rs '.[0] | if . == null then "none" else .hookSpecificOutput.permissionDecision // .decision // "note" end'; }
+expect "no session cap file, no stop" test "$(scap PreToolUse member 10 99 | decision)" = none
+echo 90 > "$FM_HOME/session-cap"
+expect "denies a tool once the five-hour window reaches it" test "$(scap PreToolUse member 10 90 | decision)" = deny
+expect "lets a tool through under it" test "$(scap PreToolUse member 10 89.5 | decision)" = none
+expect "blocks a member's prompt" test "$(scap UserPromptSubmit member 10 95 | decision)" = block
+expect "lets the coordinator answer, with a note" test "$(scap UserPromptSubmit coordinator 10 95 | decision)" = note
+expect "ignores a window that has reset" test "$(scap PreToolUse member 10 95 -60 | decision)" = none
+expect "ignores a reading older than two hours" test "$(scap PreToolUse member 10 95 3600 7300 | decision)" = none
+o=$(scap PreToolUse member 10 95)
+expect "the reason names the session cap and its file" grep -qF 'session cap is 90%' <<<"$o"
+expect "and how a founder changes it" grep -qF "$FM_HOME/session-cap" <<<"$o"
+echo 80 > "$FM_HOME/weekly-cap"
+expect "with both caps reached, the weekly one speaks" grep -qF 'weekly cap is 80%' <<<"$(scap PreToolUse member 85 95)"
+expect "with only the session cap reached, it still stops" test "$(scap PreToolUse member 50 95 | decision)" = deny
+rm "$FM_HOME/weekly-cap"
+expect "a stale reading with only a session cap gives no note" test "$(scap UserPromptSubmit coordinator 10 95 3600 7300 | decision)" = none
+echo soon > "$FM_HOME/session-cap"
+expect "a session cap that isn't a number does nothing" test "$(scap PreToolUse member 10 99 | decision)" = none
+rm -f "$FM_HOME/session-cap" "$FM_HOME/state/usage.json" "$FM_HOME/state/weekly-cap.warned"
 
 echo "# the Design role's plugin and SKILLS.md"
 mkdir -p "$FM_HOME/plugins/design/.claude-plugin"

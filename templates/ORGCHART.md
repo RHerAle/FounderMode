@@ -65,6 +65,7 @@ The usage limit belongs to the whole account: the session that runs it out stops
 - If a program can do it, a program does it. Sessions are for reasoning and analysis. A task that repeats in fixed steps (a daily run, a sync, a check, a count, a report from a template) becomes a script or a timer that leaves a short status file. You read the status and handle the exceptions. A one-off mechanical job still goes to the `intern`.
 - Watch `/usage`. Past 60% of the five-hour window, heavy jobs wait for the reset, and the Coordinator staggers them. Close to a reset of the five-hour window, or of the week while it stays under the weekly cap, start pending work at once. The reset discards whatever you leave.
 - Weekly cap: <N>% of the account's week. The founders keep the rest for their own use. Stop work when `/usage` shows the week at the cap a founder set here, and resume at the weekly reset. Only a founder raises the cap. With the cap in `$FM_HOME/weekly-cap` and a meter reading in `$FM_HOME/state/usage.json`, a hook stops every tool at the cap.
+- Session cap (optional): when a founder needs the rest of the five-hour window, they write a cap in `$FM_HOME/session-cap`. Stop work when `/usage` shows the window at that cap, and resume when the window resets. Only a founder sets or removes it. The same hook enforces it from the same reading.
 - Another team of sessions on the same account shares the meter and the cap. Before a job that could take more than a third of the window, the Coordinator tells the other team's coordinator in one line.
 
 ## Context

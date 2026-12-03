@@ -75,12 +75,12 @@ b='(^|[^[:alnum:]_.-])'
 # Options between a command and its subcommand, each with or without a value: git -C ../wt push, docker compose -p x down.
 o='([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*'
 
-# Only a founder changes the weekly cap, from their own terminal (hooks/weekly-cap.sh). Until the cap is reached, any
-# session's shell could raise it. Checked on both readings before split drops redirections, which is how a command
-# would write it. A target or an argument that ends in weekly-cap counts; reading the file passes.
-w='[^[:space:];&|()<>]*weekly-cap([[:space:];&|()<>]|$)' a='[^;&|()<>]*'
+# Only a founder changes the weekly cap or the session cap, from their own terminal (hooks/weekly-cap.sh). Until a cap
+# is reached, any session's shell could raise it. Checked on both readings before split drops redirections, which is
+# how a command would write it. A target or an argument that ends in weekly-cap or session-cap counts; reading passes.
+w='[^[:space:];&|()<>]*(weekly|session)-cap([[:space:];&|()<>]|$)' a='[^;&|()<>]*'
 if match "$one"$'\n'"$two" ">[>|&]?[[:space:]]*$w|${b}(tee|cp|mv|rm|touch|truncate|ln|install|dd)([[:space:]]$a)?[[:space:]=]$w|${b}sed[[:space:]]($a[[:space:]])?(-[[:alnum:]]*i|--in-place)$a[[:space:]]$w|${b}sed[[:space:]]$a[[:space:]]$w($a[[:space:]])?(-[[:alnum:]]*i|--in-place)"; then
-  echo "Blocked by the founder-mode guard: no session writes, moves or removes the weekly cap in \$FM_HOME/weekly-cap. Only a founder changes the cap, from their own terminal." >&2
+  echo "Blocked by the founder-mode guard: no session writes, moves or removes the caps in \$FM_HOME/weekly-cap and \$FM_HOME/session-cap. Only a founder changes a cap, from their own terminal." >&2
   exit 2
 fi
 

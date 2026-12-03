@@ -186,9 +186,10 @@ sp=${sp//'$FM_HOME'/$FM_HOME}
 allowed=Write,Edit
 hooks='{}' gate='{}'
 # No role edits $FM_HOME/state with a file tool: it holds the approved send texts, the mail unlocks, the outbound log
-# and the launcher's own records, which the hooks and the founders write from a shell. An Edit rule covers Write and
-# NotebookEdit, and deny rules hold in bypass mode (tested with Claude Code 2.1.322).
-fixed=$(jq -cn --arg s "$FM_HOME/state/**" '{permissions: {deny: ["Edit(/\($s))"]}}')
+# and the launcher's own records, which the hooks and the founders write from a shell. Nor the two caps, which only a
+# founder sets (the guard covers the shell). An Edit rule covers Write and NotebookEdit, and deny rules hold in bypass
+# mode (tested with Claude Code 2.1.322).
+fixed=$(jq -cn --arg h "$FM_HOME" '{permissions: {deny: ["Edit(/\($h)/state/**)", "Edit(/\($h)/weekly-cap)", "Edit(/\($h)/session-cap)"]}}')
 # Set here and not in a template, so no edit can drop it: the isolated role writes none of the files that Claude Code
 # loads by itself as instructions (CLAUDE.md, CLAUDE.local.md, AGENTS.md and anything under .claude/), in any letter
 # case, since a case-insensitive disk serves claude.md as CLAUDE.md.
