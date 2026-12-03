@@ -520,13 +520,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 
 - **What happened:** The coordinator ran on a 1M window and made 41% of the team's cache reads, with a mean context of 264k in its main conversation. After a compaction, a conversation restarted from a floor of 85k to 124k tokens, and the summary in it took only 4k to 10k.
 - **Cause:** A compaction keeps the summary and sends again everything the session carries, and the conversation grows back to the window.
-- **Fix:** The coordinator moved to 300k. One role tries a relay for a week: past a threshold a hook warns, and when the role closes a topic it writes a relay from a fixed template. The coordinator closes the old session and relaunches the role with `--new`. The new session reads the relay and searches the old transcript with `founder-mode find-conversation`, which returns capped fragments of the role's own conversations. A founder's orders go in the relay word for word, with where they are, and no authorization carries over. Compaction stays as the safety net. No results yet.
+- **Fix:** The coordinator moved to 300k. One role tries a relay for a week: past a threshold a hook warns, and when the role closes a topic it writes a relay from a fixed template. The coordinator closes the old session and relaunches the role with `--new`. The new session reads the relay and searches the old transcript with `founder-mode find-conversation`, which returns capped fragments of the role's own conversations. A founder's orders go in the relay word for word, with where they are, and no authorization carries over. Compaction stays as the safety net. The next entry has the results.
 - **Where:** `templates/relay.md`, `templates/relay.tsv`, `hooks/relay-threshold.sh`, `bin/find-conversation`, `templates/roles.tsv`.
 
 - **What happened:** A role on the strongest model ran the same daily job by hand, and each run cost a turn on that model over its whole context. A founder ruled that anything programmable becomes software, and that sessions are for reasoning and analysis.
 - **Cause:** Nothing sent recurring work to a program, so it fell to the session that owned it.
 - **Fix:** A recurring job with fixed steps runs from a timer or a script that commits its output and leaves a short status file. The session reads the status and steps in on a failure. Each role lists what it repeats, and the coordinator sets the order to build it.
 - **Where:** `templates/ORGCHART.md` (Pace). No mechanism.
+
+### The relay and the trims, measured
+
+- **What happened:** The team compared the eight days before the relay pilot, the coordinator's 300k window and the lean-request trims with the three weeks after. Cache read per request fell 13.2% across all sessions. The relay pilot role went from 13.1 to 1.0 compactions a week, and its cache read per request fell 42%. The coordinator's floor after a compaction fell 26%, but its compactions went from 20 to 27 a week.
+- **Cause:** The relay replaces compactions with fresh conversations that start small. A smaller window brings the floor down and makes the coordinator reach it more often. The trims can't be told apart from the rest: in the same weeks the org chart that every session loads grew by about a quarter, and subagents, which start much smaller than a main conversation, went from 17% to 23% of requests, so part of the fall comes from that mix.
+- **Fix:** Keep the relay for the pilot role and try it on other working roles one at a time, each measured against its own baseline. Measure a trim on its own, with the fixed context held still and subagent requests counted apart. The comparison had no cost figures, so read these as tokens, not money.
+- **Where:** `templates/relay.tsv`, `hooks/relay-threshold.sh`, `templates/tools-by-role.json`, `templates/skills-by-role.json`. No mechanism for the measurement.
 
 ### A subagent runs at the session's model and effort
 
