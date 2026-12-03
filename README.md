@@ -88,7 +88,7 @@ Most rules in this table came out of a real failure. The PR log works around a G
 - `-n <name>`: the name other sessions use to message it;
 - `--model`, `--effort` and `--autocompact`, from the row;
 - `--disallowed-tools`, for a member or the coordinator: the tool groups that its row in `tools-by-role.json` sets to off;
-- `--settings`: `autoMemoryDirectory` set to the role's own memory folder, the role's `skillOverrides` from `skills-by-role.json` with skill descriptions cut to 250 characters, `enabledPlugins` set to false for each plugin that `tools-by-role.json` gives to other roles, the hooks, the `settings/all.json` and `settings/<role file>.json` you add, and empty values for `CLAUDE_CODE_EFFORT_LEVEL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`;
+- `--settings`: `autoMemoryDirectory` set to the role's own memory folder, the role's `skillOverrides` from `skills-by-role.json` with skill descriptions cut to 250 characters (a role with no row there must be on its `useDefault` list, or the launcher refuses to start it), `enabledPlugins` set to false for each plugin that `tools-by-role.json` gives to other roles, the hooks, the `settings/all.json` and `settings/<role file>.json` you add, and empty values for `CLAUDE_CODE_EFFORT_LEVEL` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`;
 - `--session-id` for a new conversation, or `-r <id>` to resume one.
 
 Claude Code ranks `CLAUDE_CODE_EFFORT_LEVEL` above `--effort` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` above `--autocompact`, so a value in your shell or user settings would override every row. The empty values cancel it, and the launcher warns on stderr when your shell sets either.

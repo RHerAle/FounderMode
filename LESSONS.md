@@ -502,6 +502,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** No timer runs inside a working session. A recurring job goes in a script under the system's scheduler, or in a one-shot `claude -p` session with only the tools it needs. Only the coordinator keeps the timer tools and skills.
 - **Where:** `templates/tools-by-role.json`, `templates/skills-by-role.json`, `templates/ORGCHART.md` (Context).
 
+### A new role starts without its skills
+
+- **What happened:** A founder added a role for web design, and it started with the design skills switched off.
+- **Cause:** The role had no row in the skills file, so it took the default row, which turns the design skills off for everyone else.
+- **Fix:** The skills file lists in `useDefault` the roles that take the default row on purpose. The launcher refuses a role that has neither its own row nor a place on that list, and says which to add. A file without `useDefault` keeps the old behavior.
+- **Where:** `bin/founder-mode`, `templates/skills-by-role.json`, `tests/smoke.sh`.
+
 ### `skillOverrides` and `claudeMdExcludes` work through `--settings`
 
 - **What happened:** The board couldn't tell whether the two settings would apply from the launcher's `--settings` value, since the documentation shows them in settings files.

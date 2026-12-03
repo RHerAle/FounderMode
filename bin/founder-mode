@@ -287,6 +287,16 @@ fi
 lean='{}' veto=
 pick='. as $c | (($c.roles.default // {}) + ($c.roles[$r] // {}))'
 if [ -f "$FM_HOME/skills-by-role.json" ]; then
+  # A new role without a row silently takes the default one, which may switch off the very skills it was made for. With a
+  # useDefault list in the file, a role must have a row or be on that list, or it doesn't start.
+  rc=0
+  jq -e --arg r "$role" '(.useDefault | type) != "array" or .roles[$r] != null or (.useDefault | index($r) != null)' \
+    "$FM_HOME/skills-by-role.json" >/dev/null 2>&1 || rc=$?
+  case $rc in
+    0) ;;
+    1) die "skills-by-role.json: $role has no row and is not in useDefault; add one or the other before you launch it" ;;
+    *) die "skills-by-role.json is not valid JSON" ;;
+  esac
   lean=$(jq -c --arg r "$role" "$pick"' | [to_entries[] | .value as $v
       | if ($v | IN("on", "name-only", "off")) then . else error("\(.key): \($v)") end | ($c.groups[.key] // [])[] | {key: ., value: $v}]
     | {skillOverrides: from_entries, skillListingMaxDescChars: ($c.maxDescChars // 250)}' "$FM_HOME/skills-by-role.json") \

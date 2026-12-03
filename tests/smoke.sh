@@ -202,6 +202,14 @@ expect "a role's settings file outranks the row" jq -e '.enabledPlugins == {"sty
 rm "$FM_HOME/settings/engineering.json"
 jq '.roles.dev.design = "maybe"' "$T/skills.json" > "$sb"
 refuse "refuses a skill value other than on, name-only or off" "skills-by-role.json" dry dev
+cp "$T/skills.json" "$sb"
+expect "every role in the template's roles.tsv has a row or a place in useDefault" jq -e --rawfile t "$ROOT/templates/roles.tsv" \
+  '[$t | split("\n")[] | select(test("^[^#]")) | split("\t")[0]] - ((.roles | keys) + .useDefault) == []' "$ROOT/templates/skills-by-role.json"
+jq '.useDefault -= ["dev"]' "$T/skills.json" > "$sb"
+refuse "refuses a role with no row and not in useDefault" "dev has no row and is not in useDefault" dry dev
+expect "and still opens a role with a row" dry design
+jq 'del(.useDefault)' "$T/skills.json" > "$sb"
+expect "without useDefault, a role with no row takes the default" jq -e '.skillOverrides["frontend-design"] == "off"' <<<"$(dump dev | arg --settings)"
 cp "$T/skills.json" "$sb"; echo '{' > "$tb"
 refuse "refuses a tools file that isn't JSON" "tools-by-role.json" dry dev
 rm "$tb" "$sb"
