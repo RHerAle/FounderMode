@@ -1125,7 +1125,7 @@ echo "# conflicts with other people's branches"
 # other.txt (no overlap), and lines e and t, which main then changes at t, so main already conflicts with that branch.
 G=$T/git R=$G/repo
 gx() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git -C "$R" "$@"; }
-as() { local who=$1; shift; gx -c user.name="$who" -c user.email=x@example.invalid commit -q "$@"; }
+as() { local who=$1; shift; gx -c user.name="$who" -c user.email=tester commit -q "$@"; }
 mkdir -p "$G" && GIT_CONFIG_GLOBAL=/dev/null git init -q --bare -b main "$G/origin.git" \
   && GIT_CONFIG_GLOBAL=/dev/null git clone -q "$G/origin.git" "$R" 2>/dev/null
 printf '%s\n' a b c d e f g h i j k l m n o p q r s t > "$R/app.txt"; printf 'x\n' > "$R/other.txt"
@@ -1171,7 +1171,7 @@ expect "and a folder outside git" exit2x env -C "$T" "$FM" conflicts --no-fetch 
 echo "# what no remote has yet"
 U=$T/clone
 GIT_CONFIG_GLOBAL=/dev/null git clone -q "$G/origin.git" "$U" 2>/dev/null
-ux() { GIT_CONFIG_GLOBAL=/dev/null git -C "$U" -c user.name=Tester -c user.email=x@example.invalid "$@"; }
+ux() { GIT_CONFIG_GLOBAL=/dev/null git -C "$U" -c user.name=Tester -c user.email=tester "$@"; }
 us() { GIT_CONFIG_GLOBAL=/dev/null FM_HOME=$FM_HOME "$FM" unsynced --no-fetch "$@" 2>&1; }
 o=$(us "$U"); rc=$?
 expect "a fresh clone has nothing left" test "$rc" = 0
