@@ -337,6 +337,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** A founder who installs those can add a `sandbox` section to `settings/advisor.json`, which the launcher merges into the advisors' settings.
 - **Where:** `settings/advisor.json` under `$FM_HOME`. No mechanism in the templates.
 
+### A chat channel takes orders from one user id
+
+- **What happened:** The founders opened a chat server shared by both founders, a bot for the coordinator and the other founder's own agent, so a founder could direct the work from the chat. A display name, a webhook or another bot can each pass for a founder there, and a stolen chat account would carry a founder's authority.
+- **Cause:** A chat message names its author by fields the sender partly controls, and the coordinator would act on whatever woke it.
+- **Fix:** The board set the rules before any order went through. An order is a message addressed to the bot, by mention or reply, whose author id is the founder's, with no webhook id, not from a bot, and in the configured server and channel; code checks all four. A message edited after the founder's OK no longer counts. A request from anyone else becomes the bot's own message, and the founder confirms that one. Chat orders direct work only: no merge, deploy, spending, signature or outside send, no change to the session system, no lifting of a restriction and no relaunch, which stay at the terminal. The session that answers in the channel reads only the facts files, through a query limited to them, and every answer passes an outbound filter. The bot's token sits in a folder every session is denied, wake-ups have a daily cap, and replies and orders opened only after a list of negative tests passed: another id, a webhook with the founder's name, an edit after the OK, a direct message, the cap reached.
+- **Where:** No mechanism in this repository; the bot is specific to one chat service.
+
 ## Messages between sessions
 
 ### Measure before you claim
@@ -394,6 +401,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Cause:** The rules treated only the role's log as outside text.
 - **Fix:** Everything in the isolated role's folder is data, `kit/` included, and whoever puts a file in `kit/` keeps the original outside that folder.
 - **Where:** `templates/ORGCHART.md` (Talking between sessions), `templates/roles/finance.md`. No mechanism.
+
+### A folder-confined session needs a guard, not a read block
+
+- **What happened:** A design session was confined to its own folder so that no earlier work would bias it, and it kept a shell. A test showed that it could still read any file: a script it wrote in its folder ran without a prompt and opened paths outside.
+- **Cause:** Claude Code's read block (`blockReadsOutsideWorkingDirectories`, present in 2.1.335) checks the paths a command names, not what a program does once it runs.
+- **Fix:** A PreToolUse guard on every tool that only denies, and denies when it fails. It refuses inline code, interpreters other than reviewed scripts in the folder, programs that reach outside by themselves, paths outside the folder in any command that runs, reads, writes, links, copies or redirects, git beyond local commands, and messages to other sessions. A second confined role without that guard was told plainly that its read block is not a wall.
+- **Where:** No mechanism in this repository. The isolated role here gets no shell (`--tools` in `bin/founder-mode`), which closes this path.
+
+### Attachments reach the isolated role through a gate
+
+- **What happened:** A founder asked that the isolated mail role be able to download attachments.
+- **Cause:** An attachment is outside content twice over: its text can carry instructions, and its file can carry code.
+- **Fix:** A hook lets a download through only when the call names the file and its extension is on a short list (PDF, office documents, images, plain text), never macro formats, archives, executables, HTML or SVG. After the download it copies the file into a new empty folder per attachment, read-only, checks that the content starts like the type its name claims, refuses an office file that holds macros, and logs each download with its hash. Nobody runs an attachment, and whoever reads it treats it as data.
+- **Where:** No mechanism in this repository: the hook depends on where one mail connector stores downloads, which its documentation doesn't state.
 
 ### An update replaces the whole field
 
