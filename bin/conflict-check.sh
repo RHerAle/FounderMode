@@ -11,7 +11,7 @@
 # base also conflicts in it.
 # Without paths it takes the files the head changes against the base. --authors keeps the branches with a commit
 # since the base whose author name matches REGEX (git log %an), for instance the other founder's names; without it,
-# every remote branch counts. Runs in the repository of the current folder. Needs git 2.38 or later.
+# every remote branch counts. Runs in the repository of the current folder. Needs merge-tree --write-tree (tested: git 2.53).
 # Exit: 0 with no new conflict, 1 with at least one, 2 on a usage or merge-tree error.
 set -uo pipefail
 usage="usage: founder-mode conflicts [--no-fetch] [--base REF] [--authors REGEX] <head> [path...]"
