@@ -218,6 +218,22 @@ The launcher passes `$FM_HOME/plugins/<role file>` with `--plugin-dir` to a memb
 
 `founder-mode unsynced [repo...]` lists what would stay on this machine only: worktrees with changes or unpushed commits, local branches that no remote has, and stashes. It counts and never prints file names. Without arguments it reads `$FM_HOME/repos.txt`, one path per line. It exits 0 when nothing is left and 1 when something is. Run it before the sessions close for the night, so the other founder can pick up from the remote.
 
+### Publishing
+
+`founder-mode publish` takes a text that will be published (a web page, a paper, an abstract, a post) through three steps, and each step refuses until the one before it is done for that exact version of the file, by its sha256.
+
+```bash
+founder-mode publish triage site/about.md --answers 'export=n,method=n,people=n,third-party=y,commitments=n,sensitive=n,legal-texts=n'
+founder-mode publish ok site/about.md 'checked the image credits'      # the legal session only, when the triage asked
+founder-mode publish review site/about.md 'a page for prospective customers'
+```
+
+- `triage` asks every question of `$FM_HOME/publish.tsv`, which `init` copies from `templates/publish.tsv` and Legal adapts. A yes sends the text to Legal (exit 10). So does a match of a `legal` question's pattern, whatever the answer. A match of a `warn` pattern after a no needs `--reason`, which the log keeps. A file with under 200 characters of readable text counts as not read and goes to Legal. It reads plain text, and PDF when `pdftotext` is installed.
+- `ok` records Legal's approval of that version in `state/publish-ok.tsv`. Only the role named in `$FM_HOME/publish-approver` (default `legal`) runs it, and the guard blocks shell writes to that file. An edit to the text needs a new triage.
+- `review` runs `$FM_HOME/external-review`, a program the founders write for a model from another company (`templates/external-review.example` has the contract), and saves what it prints under `work/<role>/review/`. It refuses a file or note with a `confidential` term of `forbidden-terms.tsv`, and a note that matches a `legal` pattern, since the note skips the triage.
+
+`FM_ROLE` names who runs it, as with `founder-mode db`: the checks prevent accidents and stop no session set on getting past them.
+
 ### Subagent tiers
 
 A subagent without its own `model` and `effort` runs at the session's, and some roles run at `max`. `agents/` defines three tiers, each with its own model and `high` effort:

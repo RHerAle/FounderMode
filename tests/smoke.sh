@@ -543,6 +543,7 @@ while IFS= read -r c; do
 done < <(printf '%s\n' 'claude --version' 'claude --help' 'mkdir -p claude' 'founder-mode stalled' 'founder-mode init' \
   'founder-mode delegations' 'founder-mode mail note.md topic' 'founder-mode db list' \
   'founder-mode find-conversation relay' 'founder-mode conflicts HEAD' 'founder-mode unsynced --no-fetch' \
+  'founder-mode publish review page.md' \
   'git -C ~/founder-mode log --oneline' 'git -C /srv/founder-mode status' 'ls ~/founder-mode hooks')
 # Only a founder changes the weekly cap, whatever the kind.
 while IFS= read -r c; do
@@ -555,7 +556,7 @@ done < <(printf '%s\n' 'echo 100 > ~/.founder-mode/weekly-cap' 'echo 100>>"$FM_H
   'cd ~/.founder-mode && echo 99 > weekly"-"cap' 'echo 99 > "/tmp/my dir/weekly-cap"' \
   "bash -c 'echo 99 > ~/.founder-mode/weekly-cap'" 'echo 95 > ~/.founder-mode/session-cap' \
   'rm "$FM_HOME/session-cap"' 'sed -i s/90/99/ $FM_HOME/session-cap' 'rm ~/.founder-mode/subagents-closed' \
-  'mv "$FM_HOME/subagents-closed" /tmp/x')
+  'mv "$FM_HOME/subagents-closed" /tmp/x' 'echo x >> ~/.founder-mode/state/publish-ok.tsv')
 while IFS= read -r c; do
   expect "allows: $c" guard "$c"
 done < <(printf '%s\n' 'cat "$FM_HOME/weekly-cap"' 'jq . ~/.founder-mode/weekly-cap' 'sed -n 1p $FM_HOME/weekly-cap' \
@@ -851,6 +852,46 @@ expect "message-cap sets another cap" jq -e '[.hooks.PostToolUse[] | select(.mat
 echo ten > "$FM_HOME/message-cap"
 refuse "a cap that isn't a number stops the launch" "message-cap: a whole number" dry engineering
 rm "$FM_HOME/message-cap"
+
+echo "# publishing: triage, legal ok, outside review"
+pub() { env FM_ROLE="${PR:-dev}" "$FM" publish "$@"; }
+pd=$T/pub; mkdir -p "$pd"
+all='export=n,method=n,people=n,third-party=n,commitments=n,sensitive=n,legal-texts=n'
+long=$(printf 'The new page says what the product does today, in plain words and with a figure against its baseline. %.0s' 1 2 3)
+printf '%s\n' "$long" > "$pd/clear.md"
+printf '%s We trained it on our own labels.\n' "$long" > "$pd/method.md"
+printf '%s Our partners helped.\n' "$long" > "$pd/warn.md"
+printf 'Too short.\n' > "$pd/short.md"
+rm -f "$FM_HOME/state/publish-triage.tsv" "$FM_HOME/state/publish-ok.tsv"
+expect "init copies the questions" test -f "$FM_HOME/publish.tsv"
+refuse "triage wants every answer" "answer every question" pub triage "$pd/clear.md" --answers export=n
+expect "a clear text needs no legal review" pub triage "$pd/clear.md" --answers "$all"
+expect "and the log has its hash and decision" grep -qP "\t$(sha256sum "$pd/clear.md" | cut -d' ' -f1)\tclear\t" "$FM_HOME/state/publish-triage.tsv"
+rc=0; pub triage "$pd/method.md" --answers "$all" >/dev/null || rc=$?
+expect "a legal pattern sends a text to legal whatever the answer (exit 10)" test "$rc" = 10
+rc=0; pub triage "$pd/clear.md" --answers "${all/method=n/method=y}" >/dev/null || rc=$?
+expect "and so does a yes" test "$rc" = 10
+rc=0; pub triage "$pd/short.md" --answers "$all" >/dev/null || rc=$?
+expect "a text too short to read goes to legal" test "$rc" = 10
+refuse "a warning answered no needs a reason" "--reason" pub triage "$pd/warn.md" --answers "$all"
+expect "and passes with one" pub triage "$pd/warn.md" --answers "$all" --reason "a generic word here"
+cp "$pd/clear.md" "$pd/edited.md"; echo 'One more line.' >> "$pd/edited.md"
+refuse "an edited version needs its own triage" "has no triage" pub review "$pd/edited.md"
+refuse "a version legal hasn't approved doesn't go out" "hasn't approved" pub review "$pd/method.md"
+refuse "and an earlier legal row keeps it at legal" "hasn't approved" pub review "$pd/clear.md"
+refuse "only the legal session approves" "only the legal session" pub ok "$pd/method.md" "checked"
+expect "legal approves that version" env FM_ROLE=legal "$FM" publish ok "$pd/method.md" "checked, fine"
+refuse "without a reviewer program nothing goes out" "no outside reviewer" pub review "$pd/method.md"
+printf '#!/bin/sh\necho "reviewed $(basename "$2") with $(wc -l < "$1") prompt lines"\n' > "$FM_HOME/external-review"; chmod +x "$FM_HOME/external-review"
+out=$(pub review "$pd/method.md" 2>/dev/null)
+expect "an approved version goes to the reviewer" grep -q 'reviewed method.md with' "$out"
+expect "and the review says it is unchecked" grep -qF 'Unchecked: verify each point' "$out"
+refuse "a note that touches a legal question stays in" "the note touches method" pub review "$pd/method.md" "we fine-tuned it"
+printf 'confidential\tAcmeSecret\n' >> "$FM_HOME/forbidden-terms.tsv"
+refuse "a confidential term stays in" "confidential term" pub review "$pd/method.md" "about acmesecret"
+expect "the guard lets the approval command run" guard "founder-mode publish ok $pd/method.md fine"
+rm -rf "$pd" "$FM_HOME/external-review" "$FM_HOME/work/dev/review" "$FM_HOME/state/publish-triage.tsv" "$FM_HOME/state/publish-ok.tsv"
+cp "$ROOT/templates/forbidden-terms.tsv" "$FM_HOME/forbidden-terms.tsv"
 
 echo "# delegation log"
 dlog() { jq -cn --arg t "$1" --arg u "${2:-toolu_01ABCDEFGH12345678}" \

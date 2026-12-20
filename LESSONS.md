@@ -444,6 +444,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** Keep the state in one log where lines are only added: one event per line, with the role that wrote it, its date and its source. The state of an item is the fold of its events, and a note points to the item's id. Sessions read the log through SQL views built in memory on each call, so no database file becomes a second copy. `founder-mode db` is a pilot of this, tried on one team for a short time.
 - **Where:** `bin/db` (pilot), `tests/smoke.sh`. No mechanism for the prose rule.
 
+### A figure needs its baseline, and a reader from another company
+
+- **What happened:** Two sessions checked how a figure for an abstract was computed, and neither asked whether it meant anything: it measured about as far as any ship travels in that time. When a founder objected, the coordinator looked for wording that would save the figure. The same week, a reviewer from the sessions' own model family, given no context, misread the code it was reviewing. The founder ruled that every figure that leaves is set against a baseline, and that an outside model checks every text to publish. Legal reviews only what the triage flags. The outside model the team could use ran on a personal account whose provider may train on what it receives, so Legal asked to see the flagged texts before that service did.
+- **Cause:** A check that the arithmetic is right says nothing about whether the number adds anything. A reviewer from the same model family shares the writer's blind spots. Sending a text to a service that trains on it publishes it early.
+- **Fix:** A rule in the org chart: a figure that leaves says its baseline, sample, uncertainty and the decision it supports, or comes out. `founder-mode publish` runs triage, the legal owner's ok on that exact version when the triage asks, and only then the outside review. Each step checks the one before it by the file's hash. The reviewer is a program the founders write, so any provider fits, and its answer is logged as unchecked.
+- **Where:** `templates/ORGCHART.md` (Shared rules), `bin/publish.sh`, `templates/publish.tsv`, `templates/external-review.example`, `hooks/irreversible-guard.sh`, `tests/smoke.sh`.
+
+### A command-line model in headless mode reads any file
+
+- **What happened:** In the team's tests, a command-line client for another company's model, run in its non-interactive mode, read and wrote files anywhere without asking. It refused only its shell and the web on its own.
+- **Cause:** That mode trusts its file tools. Not checked against the client's documentation.
+- **Fix:** Run an outside reviewer in a sandbox that sees a copy of the document, a throwaway home and the system folders, with an empty environment. Send it only the text that will be published.
+- **Where:** `templates/external-review.example`. No mechanism.
+
 ## Usage and cost
 
 ### The limit belongs to the account

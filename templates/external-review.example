@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Copyright 2026 RHerAle
+# SPDX-License-Identifier: Apache-2.0
+# Part of Founder Mode: https://github.com/RHerAle/FounderMode
+# An example of $FM_HOME/external-review, the outside reviewer that founder-mode publish review runs. Copy it to
+# $FM_HOME/external-review, make it executable and put the command line of a model from another company where the
+# exit is. It gets two arguments, a file with the prompt and the document, prints the review on stdout and exits 0.
+# Before you wire a provider in, read its terms: a free or personal account may train on what it receives, which is
+# why the triage and the legal owner come first and only the text that will be published goes out. Some command-line
+# clients, run without a terminal, read and write any file they can reach, so run yours in a sandbox (bwrap, for
+# one) that sees only a copy of the document.
+set -euo pipefail
+prompt=$1 doc=$2
+echo "external-review: no reviewer command yet; edit $0 (prompt: $prompt, document: $doc)" >&2
+exit 1

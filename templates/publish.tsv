@@ -1,0 +1,11 @@
+# Questions for founder-mode publish triage. One per line, tab-separated: id, effect, question, pattern.
+# effect: legal (a yes, or a match of the pattern even after a no, sends the text to the legal owner) or warn (a
+# match after a no needs --reason, which the log keeps). pattern: an extended regex matched ignoring case, or - for
+# none. Ids: lower case letters and dashes. The legal owner keeps this file and adds the names that matter to you.
+export	legal	Does it show anything under export control, or hardware or on-board details that are not public?	\b(export[- ]controlled|itar|dual[- ]use|on-?board)\b
+method	legal	Does it explain how one of your unpublished methods works: thresholds, architecture, training, formulas?	\b(thresholds?|hyper-?parameters?|we (re)?trained|fine-?tun(ed|ing)|loss functions?|patent)
+people	legal	Does it hold personal data, or name a person, a company or a place in a specific case?	[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}|\+[0-9]{2} ?[0-9]{3}
+third-party	warn	Does it use data, images, video or text from others, or have outside co-authors?	\b(courtesy of|copyright|data from|images? from)\b
+commitments	warn	Does it promise something, quote a partner or a customer, or speak for someone else?	\b(partners?|customers?|backed by|investors?)\b
+sensitive	warn	Does it touch defence, sanctions or weapons?	\b(defen[cs]e|military|sanction(s|ed)|weapons?)\b
+legal-texts	legal	Does it change the legal notice, the privacy policy, the terms or a price, or speak about the company, its investors or its funding?	\b(privacy policy|terms of (service|use)|legal notice)\b
