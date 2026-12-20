@@ -628,8 +628,8 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 
 ### Review by someone who didn't write it
 
-- **What happened:** A review by a session that hadn't written the code found, already on the main branch for months, a line that let a customer set a value the product then certifies, and a comment that credited a decision to a role that never took it. Thousands of tests passed. The founder who runs operations set the minimum: code on the critical paths is reviewed before main by someone who didn't write it.
-- **Cause:** The author's review shares the author's assumptions, and a test count measures effort. The tests didn't cover the invariant that nothing a customer sends reaches a certified value.
+- **What happened:** A review by a session that hadn't written the code found, already on the main branch for months, a defect on a critical path that the author's own review had missed, and a comment that credited a decision to a role that never took it. Thousands of tests passed. The founder who runs operations set the minimum: code on the critical paths is reviewed before main by someone who didn't write it.
+- **Cause:** The author's review shares the author's assumptions, and a test count measures effort. The tests didn't cover the invariant the defect broke.
 - **Fix:** A rule in the org chart. A branch protection or a code-owners file on the repository enforces it; a founder sets it up.
 - **Where:** `templates/ORGCHART.md` (Shared rules). No mechanism.
 
