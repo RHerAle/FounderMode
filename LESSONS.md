@@ -357,8 +357,15 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 
 - **What happened:** Sessions wrote long replies and long messages to each other, and the founder watched them spend tokens on nothing.
 - **Cause:** A message costs output to write, then sits in the receiver's context, which every request re-sends.
-- **Fix:** Ten lines per message. Longer material goes in a file, and the message gives the path.
-- **Where:** `templates/ORGCHART.md` (Talking between sessions). No mechanism.
+- **Fix:** Ten lines per message. Longer material goes in a file, and the message gives the path. The next lesson replaced the ten lines with a count of characters.
+- **Where:** `templates/ORGCHART.md` (Talking between sessions).
+
+### Count characters, and log every message
+
+- **What happened:** Under the ten-line rule, a founder asked why messages between sessions ran to 1,200 characters. The rule became 500 characters in clipped sentences, with a hook that logs each message and warns the sender. In its first two and a half days the log held 113 messages: median 426 characters, 19 over the cap. Nobody counted before the hook, so the figures show how well the rule holds and say nothing about savings.
+- **Cause:** A line has no fixed length, and a rule nobody measures drifts. The message has already gone when the hook sees it, so a hook can only warn.
+- **Fix:** 500 characters per message, or the number a founder writes in `$FM_HOME/message-cap`. `hooks/message-length.sh` appends date, role, recipient and length to `state/message-length.tsv` and warns on the next turn when a message runs over. Advisors are exempt, because their votes travel by message.
+- **Where:** `templates/ORGCHART.md` (Talking between sessions), `hooks/message-length.sh`, `bin/founder-mode`, `tests/smoke.sh`.
 
 ### Check a due delivery in its file
 

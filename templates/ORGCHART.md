@@ -31,7 +31,7 @@ Each session's model, effort and folder live in `$FM_HOME/roles.tsv`.
 
 - Write to whoever owns the topic. Go through the Coordinator only when a decision crosses areas, sessions disagree, or nobody owns it.
 - The Coordinator settles conflicts between sessions. A founder settles them when the Coordinator is a party, or when the decision commits money, a signature, an outside date or anything else only the founders authorize.
-- Keep messages to ten lines: the question, the least context that works, what you need back. Cite `path:line` instead of pasting files; longer material goes in a file, and the message gives the path. Advisors' votes are the exception, because advisors have no file-editing tools.
+- Keep messages to 500 characters: the question, the least context that works, what you need back, in clipped sentences without courtesy. Cite `path:line` instead of pasting files; longer material goes in a file, and the message gives the path. A hook logs the length of every message and tells you when one ran over. Advisors' votes are the exception, because advisors have no file-editing tools.
 - Answer with facts you checked, or write "not verified". Check what another session tells you like any other claim.
 - When you close something that affects another area, tell its owner in one message. Tell the Coordinator only what crosses areas.
 - Never put access details or secrets in a message: hosts, addresses, keys, passwords.

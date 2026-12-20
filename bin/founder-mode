@@ -222,6 +222,13 @@ pointer=$(jq -n --arg p "$h/session-pointer.sh" --arg fm "$FM_HOME" --arg r "$ro
 relay=
 [ -f "$FM_HOME/relay.tsv" ] && relay=$(awk -F'\t' -v r="$role" '!/^#/ && $1 == r { print $2; exit }' "$FM_HOME/relay.tsv")
 [ -z "$relay" ] || [[ $relay =~ ^[1-9][0-9]{4,6}$ ]] || die "relay.tsv: the $role row needs a threshold in tokens (10000 to 9999999)"
+# Messages between sessions stop at 500 characters, or at the number in $FM_HOME/message-cap; message-length.sh logs
+# each one and tells the sender when it ran over. Advisors are exempt, since their votes travel by message.
+mcap=500
+if [ -f "$FM_HOME/message-cap" ]; then
+  mcap=$(tr -d '[:space:]' < "$FM_HOME/message-cap")
+  [[ $mcap =~ ^[1-9][0-9]{1,4}$ ]] || die "message-cap: a whole number of characters, 10 to 99999"
+fi
 unlock=0
 tiers='["intern", "junior", "senior"]'
 [ -e "$FM_HOME/subagents-closed" ] && tiers='["--closed", "intern", "junior", "senior"]'
@@ -229,7 +236,7 @@ case $kind in
   member|coordinator|advisor)
     [ "${FM_UNLOCK:-}" = 1 ] && unlock=1
     hooks=$(jq -n --arg h "$h" --arg fm "$FM_HOME" --arg r "$role" --arg k "$kind" --arg f "$rf" --argjson u "$unlock" \
-      --arg rt "$relay" --argjson t "$tiers" '
+      --arg rt "$relay" --argjson t "$tiers" --arg mc "$mcap" '
       def hook($c; $a): {type: "command", command: "\($h)/\($c)", args: $a, timeout: 10};
       {hooks: {
         UserPromptSubmit: [{hooks: ([hook("orgchart-notice.sh"; [$fm, $r, $k, $f]), hook("weekly-cap.sh"; [$fm, $k])]
@@ -239,7 +246,8 @@ case $kind in
           + [{matcher: "Agent", hooks: [hook("subagent-tier.sh"; $t) + {onFailure: "block"}]},
              {matcher: "*", hooks: [hook("weekly-cap.sh"; [$fm, $k])]}]),
         PostToolUse: [{matcher: "Agent", hooks: [hook("delegation-log.sh"; [$fm, $r] + ($t - ["--closed"]))]},
-          {matcher: "Write|Edit", hooks: [hook("deliverable-check.sh"; [$fm]) + {timeout: 30}]}]}}') ;;
+          {matcher: "Write|Edit", hooks: [hook("deliverable-check.sh"; [$fm]) + {timeout: 30}]}]
+          + if $k == "advisor" then [] else [{matcher: "SendMessage", hooks: [hook("message-length.sh"; [$fm, $r, $mc])]}] end}}') ;;
 esac
 grant=''
 # Every draft the isolated role writes goes through the outbound gate: once per address and per company a week, no

@@ -828,6 +828,30 @@ for t in intern junior senior; do expect "and the $t still passes" test "$(ctier
 expect "the closed refusal names the tiers" grep -qF 'Only the tiers run as subagents here: intern junior senior' \
   <<<"$(jq -cn '{tool_input: {subagent_type: "x"}}' | "$ROOT/hooks/subagent-tier.sh" --closed intern junior senior)"
 
+echo "# message length"
+mlen() { jq -cn --arg m "$1" '{tool_input: {to: "Legal", message: $m}}' | "$ROOT/hooks/message-length.sh" "$FM_HOME" dev 500; }
+ml=$FM_HOME/state/message-length.tsv
+rm -f "$ml"
+expect "a short message passes quietly" test -z "$(mlen "$(printf 'x%.0s' {1..500})")"
+expect "and is logged with its role, recipient and length" grep -qP '^\S+ \S+\tdev\tLegal\t500$' "$ml"
+expect "one over the cap tells the sender" jq -e '.hookSpecificOutput.additionalContext | test("501 characters.*stop at 500")' \
+  <<<"$(mlen "$(printf 'x%.0s' {1..501})")"
+expect "and is logged too" test "$(wc -l < "$ml")" = 2
+expect "a call without a message logs nothing" test -z "$(jq -cn '{tool_input: {to: "x"}}' | "$ROOT/hooks/message-length.sh" "$FM_HOME" dev 500)"
+expect "and adds no line" test "$(wc -l < "$ml")" = 2
+expect "input it can't read passes" test -z "$("$ROOT/hooks/message-length.sh" "$FM_HOME" dev 500 <<<'not json')"
+expect "without its arguments it does nothing" test -z "$("$ROOT/hooks/message-length.sh" <<<'{"tool_input":{"message":"x"}}')"
+ms=$(dump engineering | arg --settings)
+expect "a member's messages go through it, with FM_HOME, the role and 500" \
+  test "$(post SendMessage <<<"$ms")" = "[{\"c\":\"message-length.sh\",\"a\":[\"$FM_HOME\",\"engineering\",\"500\"]}]"
+expect "an advisor's don't" test "$(post SendMessage <<<"$(dump advisor1 | arg --settings)")" = '[]'
+echo 120 > "$FM_HOME/message-cap"
+expect "message-cap sets another cap" jq -e '[.hooks.PostToolUse[] | select(.matcher == "SendMessage") | .hooks[0].args[2]] == ["120"]' \
+  <<<"$(dump engineering | arg --settings)"
+echo ten > "$FM_HOME/message-cap"
+refuse "a cap that isn't a number stops the launch" "message-cap: a whole number" dry engineering
+rm "$FM_HOME/message-cap"
+
 echo "# delegation log"
 dlog() { jq -cn --arg t "$1" --arg u "${2:-toolu_01ABCDEFGH12345678}" \
   '{tool_use_id: $u, tool_input: {subagent_type: $t, description: "count\tthe rows"}}' \

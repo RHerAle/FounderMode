@@ -69,7 +69,7 @@ Most rules in this table came out of a real failure. The PR log works around a G
 | A relaunch resumes the previous conversation | The coordinator relaunched a role fresh to save quota. The role lost its working context, and the founder wanted it back. |
 | Per-role settings travel with the launch, never in a shared file | One global file held a setting for every session, and one session's startup could switch it off for all of them. |
 | A rule marked as enforced binds without its hook | A session pushed from a clone where the repository's hooks weren't installed, and the check it skipped was failing. |
-| Ten lines per message, the rest in a file | A long message costs output to write, and the receiver re-reads it on every request after. |
+| 500 characters per message, the rest in a file | A long message costs output to write, and the receiver re-reads it on every request after. |
 | If a program can do it, a program does it | A role on the strongest model spent a turn every day on a job a timer can run. |
 | The launcher drops a parent session's variables | A role opened from inside another session started as its child and answered only over Remote Control. |
 | A one-time send grant | A founder wanted one email sent from the isolated session without handing it a send tool for good. |
@@ -157,6 +157,7 @@ To let the sessions write to the other founder without asking, start Outreach wi
 | `one-send.sh` | PreToolUse on the send tool | Enforces a one-time send grant. |
 | `outbound-gate.sh` | PreToolUse and PostToolUse on the draft tool and a granted send | Once per address and per company a week, no corrections, no repeated subject within a month. |
 | `founder-mail-gate.sh` | PreToolUse and PostToolUse on the send tool, with `FM_FOUNDER_MAIL` | Sends what `founder-mode mail` left: one email per topic, an hour after it was written. |
+| `message-length.sh` | PostToolUse on SendMessage | Logs the length of every message between sessions in `state/message-length.tsv` and warns the sender when one runs over 500 characters, or the number in `$FM_HOME/message-cap`. Advisors don't get it. |
 | `subagent-tier.sh` | PreToolUse on Agent | Refuses a subagent that would run at the session's model and effort (general-purpose, Explore, Plan, a fork or no type) and names the tiers. With `$FM_HOME/subagents-closed`, it refuses every type that isn't a tier. |
 | `delegation-log.sh` | PostToolUse on Agent | Logs each call to a tier in `state/delegations.tsv` and gives the session its id, for `founder-mode delegations` to mark once checked. |
 | `deliverable-check.sh` | PostToolUse on Write and Edit | Runs `bin/check-text.js` on a file that matches `deliverables.txt` or `sourced.txt`, retired phrases included, and on a memory, a role file or the org chart for retired phrases alone, and tells the session what it found. It never blocks. |
