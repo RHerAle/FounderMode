@@ -146,13 +146,21 @@ expect "the senior reads CLAUDE.md" lacks omitClaudeMd "$(cat "$ROOT/agents/seni
 pre() { jq -c --arg m "$1" '[.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[] | {c: (.command | sub(".*/"; "")), a: .args}]'; }
 post() { jq -c --arg m "$1" '[.hooks.PostToolUse[] | select(.matcher == $m) | .hooks[] | {c: (.command | sub(".*/"; "")), a: .args}]'; }
 expect "the tier hook gets the tier names" test "$(pre Agent <<<"$s")" = '[{"c":"subagent-tier.sh","a":["intern","junior","senior"]}]'
+expect "and blocks the call when it can't run" jq -e '[.hooks.PreToolUse[] | select(.matcher == "Agent") | .hooks[0].onFailure] == ["block"]' <<<"$s"
+touch "$FM_HOME/subagents-closed"
+sc=$(dump engineering | arg --settings)
+expect "with subagents-closed, the tier hook gets --closed first" test "$(pre Agent <<<"$sc")" = '[{"c":"subagent-tier.sh","a":["--closed","intern","junior","senior"]}]'
+expect "and the delegation log still gets the tier names alone" \
+  jq -e '[.hooks.PostToolUse[] | select(.matcher == "Agent") | .hooks[0].args[2:]] == [["intern","junior","senior"]]' <<<"$sc"
+expect "no role edits subagents-closed with a file tool" jq -e --arg h "$FM_HOME" '.permissions.deny | index("Edit(/\($h)/subagents-closed)")' <<<"$sc"
+rm "$FM_HOME/subagents-closed"
 expect "the weekly cap watches every tool, with FM_HOME and the kind" \
   test "$(pre '*' <<<"$s")" = "[{\"c\":\"weekly-cap.sh\",\"a\":[\"$FM_HOME\",\"member\"]}]"
 expect "the delegation log gets FM_HOME, the role and the tiers" \
   test "$(post Agent <<<"$s")" = "[{\"c\":\"delegation-log.sh\",\"a\":[\"$FM_HOME\",\"engineering\",\"intern\",\"junior\",\"senior\"]}]"
 expect "the deliverable check gets FM_HOME" test "$(post 'Write|Edit' <<<"$s")" = "[{\"c\":\"deliverable-check.sh\",\"a\":[\"$FM_HOME\"]}]"
-expect "only the guard blocks when it can't run" \
-  jq -e '[.hooks[][].hooks[] | select(.onFailure) | .command | sub(".*/"; "")] == ["irreversible-guard.sh"]' <<<"$s"
+expect "only the guard and the tier hook block when they can't run" \
+  jq -e '[.hooks[][].hooks[] | select(.onFailure) | .command | sub(".*/"; "")] == ["irreversible-guard.sh", "subagent-tier.sh"]' <<<"$s"
 expect "the coordinator's guard knows its kind" jq -e '.hooks.PreToolUse[0].hooks[0].args == ["coordinator"]' <<<"$(dump coordinator | arg --settings)"
 expect "default compaction window" test "$(dump engineering | arg --autocompact)" = 300000
 expect "per-role compaction window" test "$(dump advisor1 | arg --autocompact)" = 1000000
@@ -546,7 +554,8 @@ done < <(printf '%s\n' 'echo 100 > ~/.founder-mode/weekly-cap' 'echo 100>>"$FM_H
   'sed -i s/80/99/ $FM_HOME/weekly-cap' "sed -Ei.bak 's/80/99/' \$FM_HOME/weekly-cap" 'sed s/80/99/ weekly-cap -i' \
   'cd ~/.founder-mode && echo 99 > weekly"-"cap' 'echo 99 > "/tmp/my dir/weekly-cap"' \
   "bash -c 'echo 99 > ~/.founder-mode/weekly-cap'" 'echo 95 > ~/.founder-mode/session-cap' \
-  'rm "$FM_HOME/session-cap"' 'sed -i s/90/99/ $FM_HOME/session-cap')
+  'rm "$FM_HOME/session-cap"' 'sed -i s/90/99/ $FM_HOME/session-cap' 'rm ~/.founder-mode/subagents-closed' \
+  'mv "$FM_HOME/subagents-closed" /tmp/x')
 while IFS= read -r c; do
   expect "allows: $c" guard "$c"
 done < <(printf '%s\n' 'cat "$FM_HOME/weekly-cap"' 'jq . ~/.founder-mode/weekly-cap' 'sed -n 1p $FM_HOME/weekly-cap' \
@@ -810,6 +819,14 @@ expect "a type that isn't a tier may set its model" test "$(tier my-own-agent '{
 expect "the refusal says what to drop" grep -qF 'Drop the model or lower the effort' <<<"$(jq -cn '{tool_input: {subagent_type: "junior", model: "opus"}}' | "$ROOT/hooks/subagent-tier.sh" intern junior senior)"
 expect "the tier hook names the tiers" grep -qF 'intern junior senior' <<<"$(jq -cn '{tool_input: {}}' | "$ROOT/hooks/subagent-tier.sh" intern junior senior)"
 expect "without its arguments it does nothing" test -z "$("$ROOT/hooks/subagent-tier.sh" <<<'{"tool_input":{}}')"
+expect "input it can't read blocks the call" exit2x "$ROOT/hooks/subagent-tier.sh" intern junior senior <<<'not json'
+ctier() { jq -cn --arg t "$1" '{tool_input: {subagent_type: $t}}' \
+  | "$ROOT/hooks/subagent-tier.sh" --closed intern junior senior | jq -rs '.[0].hookSpecificOutput.permissionDecision // "allow"'; }
+expect "with the list closed, a type that isn't a tier is refused" test "$(ctier my-own-agent)" = deny
+expect "and so is general-purpose" test "$(ctier general-purpose)" = deny
+for t in intern junior senior; do expect "and the $t still passes" test "$(ctier "$t")" = allow; done
+expect "the closed refusal names the tiers" grep -qF 'Only the tiers run as subagents here: intern junior senior' \
+  <<<"$(jq -cn '{tool_input: {subagent_type: "x"}}' | "$ROOT/hooks/subagent-tier.sh" --closed intern junior senior)"
 
 echo "# delegation log"
 dlog() { jq -cn --arg t "$1" --arg u "${2:-toolu_01ABCDEFGH12345678}" \

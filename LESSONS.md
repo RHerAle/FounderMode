@@ -584,6 +584,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** The hook refuses a call to a tier that sets a model other than the tier's, or an effort of `xhigh` or `max`. A call may still lower the effort or repeat the tier's model.
 - **Where:** `hooks/subagent-tier.sh`.
 
+### Plugins bring subagent types of their own
+
+- **What happened:** The tier hook let through any type that isn't a tier, and the plugins a team installs add agent types: a builder, a reviewer, a guide to the tool itself. Each one runs at the model its own file names, or at the session's when the file names none, so a delegation could skip the tiers without breaking any rule the hook checked. A call the hook couldn't read went through as well.
+- **Cause:** An open list trusts every agent file on the machine, including the ones a plugin update adds later.
+- **Fix:** A founder can close the list with `$FM_HOME/subagents-closed`: from the next launch only the tiers run as subagents. Only a founder creates or removes that file; the guard and the launcher's deny rules keep sessions from touching it. The hook blocks input it can't read, and its entry blocks the call when the hook can't run.
+- **Where:** `hooks/subagent-tier.sh`, `hooks/irreversible-guard.sh`, `bin/founder-mode`, `tests/smoke.sh`.
+
 ### A new model or effort costs a resumed conversation
 
 - **What happened:** The board recommended lowering the effort of several roles and checked what the change would cost a conversation already under way.
