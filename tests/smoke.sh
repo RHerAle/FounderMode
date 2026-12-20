@@ -146,13 +146,21 @@ expect "the senior reads CLAUDE.md" lacks omitClaudeMd "$(cat "$ROOT/agents/seni
 pre() { jq -c --arg m "$1" '[.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[] | {c: (.command | sub(".*/"; "")), a: .args}]'; }
 post() { jq -c --arg m "$1" '[.hooks.PostToolUse[] | select(.matcher == $m) | .hooks[] | {c: (.command | sub(".*/"; "")), a: .args}]'; }
 expect "the tier hook gets the tier names" test "$(pre Agent <<<"$s")" = '[{"c":"subagent-tier.sh","a":["intern","junior","senior"]}]'
+expect "and blocks the call when it can't run" jq -e '[.hooks.PreToolUse[] | select(.matcher == "Agent") | .hooks[0].onFailure] == ["block"]' <<<"$s"
+touch "$FM_HOME/subagents-closed"
+sc=$(dump engineering | arg --settings)
+expect "with subagents-closed, the tier hook gets --closed first" test "$(pre Agent <<<"$sc")" = '[{"c":"subagent-tier.sh","a":["--closed","intern","junior","senior"]}]'
+expect "and the delegation log still gets the tier names alone" \
+  jq -e '[.hooks.PostToolUse[] | select(.matcher == "Agent") | .hooks[0].args[2:]] == [["intern","junior","senior"]]' <<<"$sc"
+expect "no role edits subagents-closed with a file tool" jq -e --arg h "$FM_HOME" '.permissions.deny | index("Edit(/\($h)/subagents-closed)")' <<<"$sc"
+rm "$FM_HOME/subagents-closed"
 expect "the weekly cap watches every tool, with FM_HOME and the kind" \
   test "$(pre '*' <<<"$s")" = "[{\"c\":\"weekly-cap.sh\",\"a\":[\"$FM_HOME\",\"member\"]}]"
 expect "the delegation log gets FM_HOME, the role and the tiers" \
   test "$(post Agent <<<"$s")" = "[{\"c\":\"delegation-log.sh\",\"a\":[\"$FM_HOME\",\"engineering\",\"intern\",\"junior\",\"senior\"]}]"
 expect "the deliverable check gets FM_HOME" test "$(post 'Write|Edit' <<<"$s")" = "[{\"c\":\"deliverable-check.sh\",\"a\":[\"$FM_HOME\"]}]"
-expect "only the guard blocks when it can't run" \
-  jq -e '[.hooks[][].hooks[] | select(.onFailure) | .command | sub(".*/"; "")] == ["irreversible-guard.sh"]' <<<"$s"
+expect "only the guard and the tier hook block when they can't run" \
+  jq -e '[.hooks[][].hooks[] | select(.onFailure) | .command | sub(".*/"; "")] == ["irreversible-guard.sh", "subagent-tier.sh"]' <<<"$s"
 expect "the coordinator's guard knows its kind" jq -e '.hooks.PreToolUse[0].hooks[0].args == ["coordinator"]' <<<"$(dump coordinator | arg --settings)"
 expect "default compaction window" test "$(dump engineering | arg --autocompact)" = 300000
 expect "per-role compaction window" test "$(dump advisor1 | arg --autocompact)" = 1000000
@@ -535,6 +543,7 @@ while IFS= read -r c; do
 done < <(printf '%s\n' 'claude --version' 'claude --help' 'mkdir -p claude' 'founder-mode stalled' 'founder-mode init' \
   'founder-mode delegations' 'founder-mode mail note.md topic' 'founder-mode db list' \
   'founder-mode find-conversation relay' 'founder-mode conflicts HEAD' 'founder-mode unsynced --no-fetch' \
+  'founder-mode publish review page.md' \
   'git -C ~/founder-mode log --oneline' 'git -C /srv/founder-mode status' 'ls ~/founder-mode hooks')
 # Only a founder changes the weekly cap, whatever the kind.
 while IFS= read -r c; do
@@ -546,7 +555,8 @@ done < <(printf '%s\n' 'echo 100 > ~/.founder-mode/weekly-cap' 'echo 100>>"$FM_H
   'sed -i s/80/99/ $FM_HOME/weekly-cap' "sed -Ei.bak 's/80/99/' \$FM_HOME/weekly-cap" 'sed s/80/99/ weekly-cap -i' \
   'cd ~/.founder-mode && echo 99 > weekly"-"cap' 'echo 99 > "/tmp/my dir/weekly-cap"' \
   "bash -c 'echo 99 > ~/.founder-mode/weekly-cap'" 'echo 95 > ~/.founder-mode/session-cap' \
-  'rm "$FM_HOME/session-cap"' 'sed -i s/90/99/ $FM_HOME/session-cap')
+  'rm "$FM_HOME/session-cap"' 'sed -i s/90/99/ $FM_HOME/session-cap' 'rm ~/.founder-mode/subagents-closed' \
+  'mv "$FM_HOME/subagents-closed" /tmp/x' 'echo x >> ~/.founder-mode/state/publish-ok.tsv')
 while IFS= read -r c; do
   expect "allows: $c" guard "$c"
 done < <(printf '%s\n' 'cat "$FM_HOME/weekly-cap"' 'jq . ~/.founder-mode/weekly-cap' 'sed -n 1p $FM_HOME/weekly-cap' \
@@ -810,6 +820,78 @@ expect "a type that isn't a tier may set its model" test "$(tier my-own-agent '{
 expect "the refusal says what to drop" grep -qF 'Drop the model or lower the effort' <<<"$(jq -cn '{tool_input: {subagent_type: "junior", model: "opus"}}' | "$ROOT/hooks/subagent-tier.sh" intern junior senior)"
 expect "the tier hook names the tiers" grep -qF 'intern junior senior' <<<"$(jq -cn '{tool_input: {}}' | "$ROOT/hooks/subagent-tier.sh" intern junior senior)"
 expect "without its arguments it does nothing" test -z "$("$ROOT/hooks/subagent-tier.sh" <<<'{"tool_input":{}}')"
+expect "input it can't read blocks the call" exit2x "$ROOT/hooks/subagent-tier.sh" intern junior senior <<<'not json'
+ctier() { jq -cn --arg t "$1" '{tool_input: {subagent_type: $t}}' \
+  | "$ROOT/hooks/subagent-tier.sh" --closed intern junior senior | jq -rs '.[0].hookSpecificOutput.permissionDecision // "allow"'; }
+expect "with the list closed, a type that isn't a tier is refused" test "$(ctier my-own-agent)" = deny
+expect "and so is general-purpose" test "$(ctier general-purpose)" = deny
+for t in intern junior senior; do expect "and the $t still passes" test "$(ctier "$t")" = allow; done
+expect "the closed refusal names the tiers" grep -qF 'Only the tiers run as subagents here: intern junior senior' \
+  <<<"$(jq -cn '{tool_input: {subagent_type: "x"}}' | "$ROOT/hooks/subagent-tier.sh" --closed intern junior senior)"
+
+echo "# message length"
+mlen() { jq -cn --arg m "$1" '{tool_input: {to: "Legal", message: $m}}' | "$ROOT/hooks/message-length.sh" "$FM_HOME" dev 500; }
+ml=$FM_HOME/state/message-length.tsv
+rm -f "$ml"
+expect "a short message passes quietly" test -z "$(mlen "$(printf 'x%.0s' {1..500})")"
+expect "and is logged with its role, recipient and length" grep -qP '^\S+ \S+\tdev\tLegal\t500$' "$ml"
+expect "one over the cap tells the sender" jq -e '.hookSpecificOutput.additionalContext | test("501 characters.*stop at 500")' \
+  <<<"$(mlen "$(printf 'x%.0s' {1..501})")"
+expect "and is logged too" test "$(wc -l < "$ml")" = 2
+expect "a call without a message logs nothing" test -z "$(jq -cn '{tool_input: {to: "x"}}' | "$ROOT/hooks/message-length.sh" "$FM_HOME" dev 500)"
+expect "and adds no line" test "$(wc -l < "$ml")" = 2
+expect "input it can't read passes" test -z "$("$ROOT/hooks/message-length.sh" "$FM_HOME" dev 500 <<<'not json')"
+expect "without its arguments it does nothing" test -z "$("$ROOT/hooks/message-length.sh" <<<'{"tool_input":{"message":"x"}}')"
+ms=$(dump engineering | arg --settings)
+expect "a member's messages go through it, with FM_HOME, the role and 500" \
+  test "$(post SendMessage <<<"$ms")" = "[{\"c\":\"message-length.sh\",\"a\":[\"$FM_HOME\",\"engineering\",\"500\"]}]"
+expect "an advisor's don't" test "$(post SendMessage <<<"$(dump advisor1 | arg --settings)")" = '[]'
+echo 120 > "$FM_HOME/message-cap"
+expect "message-cap sets another cap" jq -e '[.hooks.PostToolUse[] | select(.matcher == "SendMessage") | .hooks[0].args[2]] == ["120"]' \
+  <<<"$(dump engineering | arg --settings)"
+echo ten > "$FM_HOME/message-cap"
+refuse "a cap that isn't a number stops the launch" "message-cap: a whole number" dry engineering
+rm "$FM_HOME/message-cap"
+
+echo "# publishing: triage, legal ok, outside review"
+pub() { env FM_ROLE="${PR:-dev}" "$FM" publish "$@"; }
+pd=$T/pub; mkdir -p "$pd"
+all='export=n,method=n,people=n,third-party=n,commitments=n,sensitive=n,legal-texts=n'
+long=$(printf 'The new page says what the product does today, in plain words and with a figure against its baseline. %.0s' 1 2 3)
+printf '%s\n' "$long" > "$pd/clear.md"
+printf '%s We trained it on our own labels.\n' "$long" > "$pd/method.md"
+printf '%s Our partners helped.\n' "$long" > "$pd/warn.md"
+printf 'Too short.\n' > "$pd/short.md"
+rm -f "$FM_HOME/state/publish-triage.tsv" "$FM_HOME/state/publish-ok.tsv"
+expect "init copies the questions" test -f "$FM_HOME/publish.tsv"
+refuse "triage wants every answer" "answer every question" pub triage "$pd/clear.md" --answers export=n
+expect "a clear text needs no legal review" pub triage "$pd/clear.md" --answers "$all"
+expect "and the log has its hash and decision" grep -qP "\t$(sha256sum "$pd/clear.md" | cut -d' ' -f1)\tclear\t" "$FM_HOME/state/publish-triage.tsv"
+rc=0; pub triage "$pd/method.md" --answers "$all" >/dev/null || rc=$?
+expect "a legal pattern sends a text to legal whatever the answer (exit 10)" test "$rc" = 10
+rc=0; pub triage "$pd/clear.md" --answers "${all/method=n/method=y}" >/dev/null || rc=$?
+expect "and so does a yes" test "$rc" = 10
+rc=0; pub triage "$pd/short.md" --answers "$all" >/dev/null || rc=$?
+expect "a text too short to read goes to legal" test "$rc" = 10
+refuse "a warning answered no needs a reason" "--reason" pub triage "$pd/warn.md" --answers "$all"
+expect "and passes with one" pub triage "$pd/warn.md" --answers "$all" --reason "a generic word here"
+cp "$pd/clear.md" "$pd/edited.md"; echo 'One more line.' >> "$pd/edited.md"
+refuse "an edited version needs its own triage" "has no triage" pub review "$pd/edited.md"
+refuse "a version legal hasn't approved doesn't go out" "hasn't approved" pub review "$pd/method.md"
+refuse "and an earlier legal row keeps it at legal" "hasn't approved" pub review "$pd/clear.md"
+refuse "only the legal session approves" "only the legal session" pub ok "$pd/method.md" "checked"
+expect "legal approves that version" env FM_ROLE=legal "$FM" publish ok "$pd/method.md" "checked, fine"
+refuse "without a reviewer program nothing goes out" "no outside reviewer" pub review "$pd/method.md"
+printf '#!/bin/sh\necho "reviewed $(basename "$2") with $(wc -l < "$1") prompt lines"\n' > "$FM_HOME/external-review"; chmod +x "$FM_HOME/external-review"
+out=$(pub review "$pd/method.md" 2>/dev/null)
+expect "an approved version goes to the reviewer" grep -q 'reviewed method.md with' "$out"
+expect "and the review says it is unchecked" grep -qF 'Unchecked: verify each point' "$out"
+refuse "a note that touches a legal question stays in" "the note touches method" pub review "$pd/method.md" "we fine-tuned it"
+printf 'confidential\tAcmeSecret\n' >> "$FM_HOME/forbidden-terms.tsv"
+refuse "a confidential term stays in" "confidential term" pub review "$pd/method.md" "about acmesecret"
+expect "the guard lets the approval command run" guard "founder-mode publish ok $pd/method.md fine"
+rm -rf "$pd" "$FM_HOME/external-review" "$FM_HOME/work/dev/review" "$FM_HOME/state/publish-triage.tsv" "$FM_HOME/state/publish-ok.tsv"
+cp "$ROOT/templates/forbidden-terms.tsv" "$FM_HOME/forbidden-terms.tsv"
 
 echo "# delegation log"
 dlog() { jq -cn --arg t "$1" --arg u "${2:-toolu_01ABCDEFGH12345678}" \
@@ -1056,7 +1138,19 @@ if command -v python3 >/dev/null; then
   refuse "find-conversation refuses the isolated role" "refused" env FM_ROLE=outreach "$FM" find-conversation x
   expect "and lists a member's conversations" env FM_ROLE=dev "$FM" find-conversation --list
   cp "$ROOT/templates/facts/product.tsv" "$FM_HOME/facts/product.tsv"; rm -rf "$FM_HOME/work/dev/notes"
-  rm -rf "$FM_HOME/pending"
+  refuse "an item a founder owns needs a date to ask again" "needs --due" env FM_ROLE=dev "$FM" db open --owner founder-a --source f:1 'Sign'
+  refuse "at most 90 days ahead" "more than 90 days" env FM_ROLE=dev "$FM" db open --owner founder-a --source f:1 --due 2999-01-01 'Sign'
+  env FM_ROLE=dev "$FM" db open --owner dev --source 'notes.md:4' --due 2001-01-01 'Chase the reply' >/dev/null
+  env FM_ROLE=dev "$FM" db open --owner founder-a --source 'notes.md:5' --due 2001-01-02 'Sign the lease' >/dev/null
+  rm -rf "$FM_HOME/state/notice-day"
+  nday() { "$ROOT/hooks/orgchart-notice.sh" "$FM_HOME" "$1" "$2" "$FM_HOME/roles/$1.md" <<<'{"session_id":"x"}'; }
+  expect "a member hears of the overdue items it owns or opened" grep -qF 'Overdue items you own or opened: 2:' <<<"$(nday dev member)"
+  expect "once a day" test -z "$(nday dev member)"
+  expect "and the hook marks the day" test "$(cat "$FM_HOME/state/notice-day/dev")" = "$(date +%F)"
+  expect "the coordinator hears of the founders' items" grep -qF '1: ' <<<"$(nday coordinator coordinator | grep -o 'opened: 1: ')"
+  expect "a role with none hears nothing" test -z "$(nday design member)"
+  expect "an advisor hears nothing" test -z "$(nday advisor1 advisor)"
+  rm -rf "$FM_HOME/pending" "$FM_HOME/state/notice-day"
 else
   echo "skip  python3 is not installed: the pilot's cases didn't run"
 fi

@@ -69,7 +69,7 @@ Most rules in this table came out of a real failure. The PR log works around a G
 | A relaunch resumes the previous conversation | The coordinator relaunched a role fresh to save quota. The role lost its working context, and the founder wanted it back. |
 | Per-role settings travel with the launch, never in a shared file | One global file held a setting for every session, and one session's startup could switch it off for all of them. |
 | A rule marked as enforced binds without its hook | A session pushed from a clone where the repository's hooks weren't installed, and the check it skipped was failing. |
-| Ten lines per message, the rest in a file | A long message costs output to write, and the receiver re-reads it on every request after. |
+| 500 characters per message, the rest in a file | A long message costs output to write, and the receiver re-reads it on every request after. |
 | If a program can do it, a program does it | A role on the strongest model spent a turn every day on a job a timer can run. |
 | The launcher drops a parent session's variables | A role opened from inside another session started as its child and answered only over Remote Control. |
 | A one-time send grant | A founder wanted one email sent from the isolated session without handing it a send tool for good. |
@@ -152,12 +152,13 @@ To let the sessions write to the other founder without asking, start Outreach wi
 | Hook | Event | What it does |
 |---|---|---|
 | `irreversible-guard.sh` | PreToolUse on Bash and Monitor | Blocks the commands listed below. The session sees why and asks a founder. |
-| `orgchart-notice.sh` | UserPromptSubmit | Tells a session, once, that the org chart or its role changed after its conversation started. For the coordinator it also names the live sessions stopped on an API error. |
+| `orgchart-notice.sh` | UserPromptSubmit | Tells a session, once, that the org chart or its role changed after its conversation started. For the coordinator it also names the live sessions stopped on an API error. Once a day it gives members and the coordinator their overdue pending items. |
 | `session-pointer.sh` | SessionStart | Keeps `state/<role>.session` on the conversation that runs, including the new one that `/clear` or `/branch` starts. It skips a resume, because the launcher already wrote that id. |
 | `one-send.sh` | PreToolUse on the send tool | Enforces a one-time send grant. |
 | `outbound-gate.sh` | PreToolUse and PostToolUse on the draft tool and a granted send | Once per address and per company a week, no corrections, no repeated subject within a month. |
 | `founder-mail-gate.sh` | PreToolUse and PostToolUse on the send tool, with `FM_FOUNDER_MAIL` | Sends what `founder-mode mail` left: one email per topic, an hour after it was written. |
-| `subagent-tier.sh` | PreToolUse on Agent | Refuses a subagent that would run at the session's model and effort (general-purpose, Explore, Plan, a fork or no type) and names the tiers. |
+| `message-length.sh` | PostToolUse on SendMessage | Logs the length of every message between sessions in `state/message-length.tsv` and warns the sender when one runs over 500 characters, or the number in `$FM_HOME/message-cap`. Advisors don't get it. |
+| `subagent-tier.sh` | PreToolUse on Agent | Refuses a subagent that would run at the session's model and effort (general-purpose, Explore, Plan, a fork or no type) and names the tiers. With `$FM_HOME/subagents-closed`, it refuses every type that isn't a tier. |
 | `delegation-log.sh` | PostToolUse on Agent | Logs each call to a tier in `state/delegations.tsv` and gives the session its id, for `founder-mode delegations` to mark once checked. |
 | `deliverable-check.sh` | PostToolUse on Write and Edit | Runs `bin/check-text.js` on a file that matches `deliverables.txt` or `sourced.txt`, retired phrases included, and on a memory, a role file or the org chart for retired phrases alone, and tells the session what it found. It never blocks. |
 | `relay-threshold.sh` | UserPromptSubmit, for a role in `relay.tsv` | Past the role's threshold, tells it to write its relay when it closes the topic. It never blocks. |
@@ -217,6 +218,22 @@ The launcher passes `$FM_HOME/plugins/<role file>` with `--plugin-dir` to a memb
 
 `founder-mode unsynced [repo...]` lists what would stay on this machine only: worktrees with changes or unpushed commits, local branches that no remote has, and stashes. It counts and never prints file names. Without arguments it reads `$FM_HOME/repos.txt`, one path per line. It exits 0 when nothing is left and 1 when something is. Run it before the sessions close for the night, so the other founder can pick up from the remote.
 
+### Publishing
+
+`founder-mode publish` takes a text that will be published (a web page, a paper, an abstract, a post) through three steps, and each step refuses until the one before it is done for that exact version of the file, by its sha256.
+
+```bash
+founder-mode publish triage site/about.md --answers 'export=n,method=n,people=n,third-party=y,commitments=n,sensitive=n,legal-texts=n'
+founder-mode publish ok site/about.md 'checked the image credits'      # the legal session only, when the triage asked
+founder-mode publish review site/about.md 'a page for prospective customers'
+```
+
+- `triage` asks every question of `$FM_HOME/publish.tsv`, which `init` copies from `templates/publish.tsv` and Legal adapts. A yes sends the text to Legal (exit 10). So does a match of a `legal` question's pattern, whatever the answer. A match of a `warn` pattern after a no needs `--reason`, which the log keeps. A file with under 200 characters of readable text counts as not read and goes to Legal. It reads plain text, and PDF when `pdftotext` is installed.
+- `ok` records Legal's approval of that version in `state/publish-ok.tsv`. Only the role named in `$FM_HOME/publish-approver` (default `legal`) runs it, and the guard blocks shell writes to that file. An edit to the text needs a new triage.
+- `review` runs `$FM_HOME/external-review`, a program the founders write for a model from another company (`templates/external-review.example` has the contract), and saves what it prints under `work/<role>/review/`. It refuses a file or note with a `confidential` term of `forbidden-terms.tsv`, and a note that matches a `legal` pattern, since the note skips the triage.
+
+`FM_ROLE` names who runs it, as with `founder-mode db`: the checks prevent accidents and stop no session set on getting past them.
+
 ### Subagent tiers
 
 A subagent without its own `model` and `effort` runs at the session's, and some roles run at `max`. `agents/` defines three tiers, each with its own model and `high` effort:
@@ -229,7 +246,7 @@ A subagent without its own `model` and `effort` runs at the session's, and some 
 
 A session starts with the lowest tier that can do the job and goes up one when a tier gets stuck. The intern and the junior skip CLAUDE.md and the schemas of the tools they don't have, so each request names its sources, the files it may touch, a cap on tool calls and every rule it needs; a junior told to work in a repository reads that repository's CLAUDE.md first. Their prompts forbid commits and pushes. They keep Bash, and in a session the launcher started the guard fires inside subagents too.
 
-`hooks/subagent-tier.sh` refuses general-purpose, Explore, Plan, a fork and a call without a type, since all of them run at the session's model and effort. It also refuses a call to a tier that sets a model other than the tier's, or an effort of xhigh or max, because the call's model and effort win over the tier's. `hooks/delegation-log.sh` logs each call to a tier. Once the session has checked the result, it marks the entry:
+`hooks/subagent-tier.sh` refuses general-purpose, Explore, Plan, a fork and a call without a type, since all of them run at the session's model and effort. It also refuses a call to a tier that sets a model other than the tier's, or an effort of xhigh or max, because the call's model and effort win over the tier's. Any other type passes, since an agent file that sets its own model is its author's choice. Plugins add agent types of their own, though, and each runs at the model its file names or at the session's; a founder who wants only the tiers creates `$FM_HOME/subagents-closed` (empty), and from the next launch the hook refuses every other type. Input the hook can't read blocks the call. `hooks/delegation-log.sh` logs each call to a tier. Once the session has checked the result, it marks the entry:
 
 ```bash
 founder-mode delegations                                  # your unmarked calls (every role's, run from a terminal)
@@ -249,7 +266,9 @@ founder-mode db close 1a2b3c --source 'mail/sent.md:4' sent
 founder-mode db q "SELECT owner, count(*) FROM pending WHERE state = 'open' GROUP BY owner"
 ```
 
-Each event carries the role that wrote it, a date and a source. The state of an item is the fold of its events. The two views, `pending` and `events`, are built in an in-memory SQLite on every call, so no database file can drift from the log. The member roles and the coordinator write, and the advisors and the isolated role don't. Founders own items under the names in `FOUNDERS`, at the top of `bin/db`.
+Each event carries the role that wrote it, a date and a source. The state of an item is the fold of its events. The two views, `pending` and `events`, are built in an in-memory SQLite on every call, so no database file can drift from the log. The member roles and the coordinator write, and the advisors and the isolated role don't. Founders own items under the names in `FOUNDERS`, at the top of `bin/db`. An item a founder owns carries `--due`, at most 90 days ahead: the day the sessions ask again. It can't be opened, reassigned to a founder or moved without one, and a reassignment refuses a date already past.
+
+Once a day, on its first prompt, each member and the coordinator hear of their overdue items from `orgchart-notice.sh`, which runs `founder-mode db notice`: the items the role owns or opened, and for the coordinator also the founders'. A check that takes more than a second is named in the notice, not dropped.
 
 Its guards:
 

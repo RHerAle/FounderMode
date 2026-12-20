@@ -153,6 +153,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** Correct the source, not the conversation: rebalance the project file and the memories, and keep an inventory of what the product does, measured in the code. Before describing the product or its maturity, a session reads that inventory. The inventory also stops the opposite error, which is to credit the whole product with a figure measured on one part: each figure names the part it was measured on.
 - **Where:** the project's CLAUDE.md and each role's memory folder.
 
+### A commit doesn't prove that something runs
+
+- **What happened:** A document for outside readers said in the present tense that two services ran. Code on the main branch and a dated commit had been taken as proof, and nobody had checked a run.
+- **Cause:** Nobody had to cite a run. A container that is up says nothing about whether its scheduled tasks ran, and some of them skip themselves.
+- **Fix:** A rule in the org chart: "runs" needs a dated check of a run, or the text says "not verified". The source system keeps a table of what runs, with a probe per service and a lint over its facts, and checks the documents that leave against it. That table isn't ported here: its probes depend on the machines you run.
+- **Where:** `templates/ORGCHART.md` (Context). No mechanism.
+
+### History goes in a file nobody loads
+
+- **What happened:** The org chart every session loads reached about 44 KB, much of it history: dates, who decided what, and rules a script already enforced. Moving that text to a history file took it to 30 KB.
+- **Cause:** Each change appended "since <date>" under the old rule, and every request carries the whole file.
+- **Fix:** When a decision changes, its owner replaces the text and moves the old one, with why and its source, to `$FM_HOME/history/<role>.md`, which no session loads. A rule that a script enforces keeps one line that names the script.
+- **Where:** `templates/ORGCHART.md` (Context). No mechanism.
+
 ### A fact copied into every note drifts
 
 - **What happened:** The sessions kept describing the product by its first sensor after it used several. The old phrase sat in the project file, the org chart, about 200 memories and some 880 work notes. Each session fixed its own copy, and nobody fixed the others.
@@ -357,8 +371,15 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 
 - **What happened:** Sessions wrote long replies and long messages to each other, and the founder watched them spend tokens on nothing.
 - **Cause:** A message costs output to write, then sits in the receiver's context, which every request re-sends.
-- **Fix:** Ten lines per message. Longer material goes in a file, and the message gives the path.
-- **Where:** `templates/ORGCHART.md` (Talking between sessions). No mechanism.
+- **Fix:** Ten lines per message. Longer material goes in a file, and the message gives the path. The next lesson replaced the ten lines with a count of characters.
+- **Where:** `templates/ORGCHART.md` (Talking between sessions).
+
+### Count characters, and log every message
+
+- **What happened:** Under the ten-line rule, a founder asked why messages between sessions ran to 1,200 characters. The rule became 500 characters in clipped sentences, with a hook that logs each message and warns the sender. In its first two and a half days the log held 113 messages: median 426 characters, 19 over the cap. Nobody counted before the hook, so the figures show how well the rule holds and say nothing about savings.
+- **Cause:** A line has no fixed length, and a rule nobody measures drifts. The message has already gone when the hook sees it, so a hook can only warn.
+- **Fix:** 500 characters per message, or the number a founder writes in `$FM_HOME/message-cap`. `hooks/message-length.sh` appends date, role, recipient and length to `state/message-length.tsv` and warns on the next turn when a message runs over. Advisors are exempt, because their votes travel by message.
+- **Where:** `templates/ORGCHART.md` (Talking between sessions), `hooks/message-length.sh`, `bin/founder-mode`, `tests/smoke.sh`.
 
 ### Check a due delivery in its file
 
@@ -416,6 +437,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** A hook lets a download through only when the call names the file and its extension is on a short list (PDF, office documents, images, plain text), never macro formats, archives, executables, HTML or SVG. After the download it copies the file into a new empty folder per attachment, read-only, checks that the content starts like the type its name claims, refuses an office file that holds macros, and logs each download with its hash. Nobody runs an attachment, and whoever reads it treats it as data.
 - **Where:** No mechanism in this repository: the hook depends on where one mail connector stores downloads, which its documentation doesn't state.
 
+### A pending item nobody is told about waits forever
+
+- **What happened:** An audit of the pending log counted 246 open items. 116 belonged to a founder, and 103 of those had no due date. An item the board had opened was three weeks overdue, and no rule made any session look.
+- **Cause:** `overdue` answered only when someone asked, and an item a founder owns had no day on which the sessions ask the founder again.
+- **Fix:** The notice hook gives each member and the coordinator, once a day, the overdue items they own or opened; the coordinator's line also holds the founders'. Each check runs under a one-second limit and is named when it runs over. An item a founder owns needs a due date at most 90 days ahead, and a reassignment to a founder refuses a date already past. The board kept the past date allowed on other writes, so an item can still record a day already missed.
+- **Where:** `bin/db` (`notice`, `founder_due`), `hooks/orgchart-notice.sh`, `tests/smoke.sh`.
+
 ### An update replaces the whole field
 
 - **What happened:** The coordinator added a line to the notes of two items on the shared task board. It wrote the field from the 200 to 300 characters the listing showed, and the rest of the earlier text was gone. A founder's decisions lived in those notes, and they came back only from an export taken that afternoon.
@@ -429,6 +457,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Cause:** A note copies the state at one moment, and nothing updates the copy when the state changes. Each new note adds a copy.
 - **Fix:** Keep the state in one log where lines are only added: one event per line, with the role that wrote it, its date and its source. The state of an item is the fold of its events, and a note points to the item's id. Sessions read the log through SQL views built in memory on each call, so no database file becomes a second copy. `founder-mode db` is a pilot of this, tried on one team for a short time.
 - **Where:** `bin/db` (pilot), `tests/smoke.sh`. No mechanism for the prose rule.
+
+### A figure needs its baseline, and a reader from another company
+
+- **What happened:** Two sessions checked how a figure for an abstract was computed, and neither asked whether it meant anything: it measured about as far as any ship travels in that time. When a founder objected, the coordinator looked for wording that would save the figure. The same week, a reviewer from the sessions' own model family, given no context, misread the code it was reviewing. The founder ruled that every figure that leaves is set against a baseline, and that an outside model checks every text to publish. Legal reviews only what the triage flags. The outside model the team could use ran on a personal account whose provider may train on what it receives, so Legal asked to see the flagged texts before that service did.
+- **Cause:** A check that the arithmetic is right says nothing about whether the number adds anything. A reviewer from the same model family shares the writer's blind spots. Sending a text to a service that trains on it publishes it early.
+- **Fix:** A rule in the org chart: a figure that leaves says its baseline, sample, uncertainty and the decision it supports, or comes out. `founder-mode publish` runs triage, the legal owner's ok on that exact version when the triage asks, and only then the outside review. Each step checks the one before it by the file's hash. The reviewer is a program the founders write, so any provider fits, and its answer is logged as unchecked.
+- **Where:** `templates/ORGCHART.md` (Shared rules), `bin/publish.sh`, `templates/publish.tsv`, `templates/external-review.example`, `hooks/irreversible-guard.sh`, `tests/smoke.sh`.
+
+### A command-line model in headless mode reads any file
+
+- **What happened:** In the team's tests, a command-line client for another company's model, run in its non-interactive mode, read and wrote files anywhere without asking. It refused only its shell and the web on its own.
+- **Cause:** That mode trusts its file tools. Not checked against the client's documentation.
+- **Fix:** Run an outside reviewer in a sandbox that sees a copy of the document, a throwaway home and the system folders, with an empty environment. Send it only the text that will be published.
+- **Where:** `templates/external-review.example`. No mechanism.
 
 ## Usage and cost
 
@@ -577,12 +619,33 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** Start with the lowest tier that can do the job and go up one when it gets stuck. Anything longer than a screen goes to the intern or the junior. Limits of the measure: the two weeks held different work, the figures are API prices and not the share of the plan's limit, and the intern was barely used (about one Haiku request for every ten on Sonnet). A look back over 56 delegations found no invented result, and 5 results used without a visible check. Zero found is not zero, so a hook now logs every call to a tier, and the session marks each one once it has checked it.
 - **Where:** `agents/`, `hooks/subagent-tier.sh`, `hooks/delegation-log.sh`, `bin/delegations.sh`, `templates/ORGCHART.md` (Pace).
 
+### The intern on the web, with no shell
+
+- **What happened:** A count of a month of subagent transcripts found 172 junior calls, 32 senior and 8 intern. 139 of the junior calls used the web and 17 wrote files, two things the intern didn't do; only 4 or 5 were mechanical. Moving those to the intern would have saved little. A founder asked what the intern was for beyond reading the web, and the team made it a web-only tier: it opens pages and returns the quote with its URL, with no shell, no file reads, and writes only to the session's scratch folder.
+- **Cause:** Most delegated work needed the web or wrote files, and the mechanical rest was small. A page can carry instructions, so the tier that reads the web is the one that should hold neither a shell nor the files.
+- **Fix:** Not ported: here the intern keeps its shell and never uses the web. A team that wants the other split gives the intern `WebFetch`, `WebSearch` and `Write`, and adds a PreToolUse hook on `Write` that reads `agent_type` from the hook's input and refuses any path outside the scratch folder.
+- **Where:** `agents/intern.md`. No mechanism.
+
+### Review by someone who didn't write it
+
+- **What happened:** A review by a session that hadn't written the code found, already on the main branch for months, a defect on a critical path that the author's own review had missed, and a comment that credited a decision to a role that never took it. Thousands of tests passed. The founder who runs operations set the minimum: code on the critical paths is reviewed before main by someone who didn't write it.
+- **Cause:** The author's review shares the author's assumptions, and a test count measures effort. The tests didn't cover the invariant the defect broke.
+- **Fix:** A rule in the org chart. A branch protection or a code-owners file on the repository enforces it; a founder sets it up.
+- **Where:** `templates/ORGCHART.md` (Shared rules). No mechanism.
+
 ### A call can override its tier
 
 - **What happened:** A count of the transcripts found 287 calls to a tier. Four named the senior and set `model` to the most expensive model, and those subagents ran on it. Another 43 repeated their tier's own model, which changes nothing.
 - **Cause:** The call's `model` and `effort` beat the tier's, and the hook looked at the type alone.
 - **Fix:** The hook refuses a call to a tier that sets a model other than the tier's, or an effort of `xhigh` or `max`. A call may still lower the effort or repeat the tier's model.
 - **Where:** `hooks/subagent-tier.sh`.
+
+### Plugins bring subagent types of their own
+
+- **What happened:** The tier hook let through any type that isn't a tier, and the plugins a team installs add agent types: a builder, a reviewer, a guide to the tool itself. Each one runs at the model its own file names, or at the session's when the file names none, so a delegation could skip the tiers without breaking any rule the hook checked. A call the hook couldn't read went through as well.
+- **Cause:** An open list trusts every agent file on the machine, including the ones a plugin update adds later.
+- **Fix:** A founder can close the list with `$FM_HOME/subagents-closed`: from the next launch only the tiers run as subagents. Only a founder creates or removes that file; the guard and the launcher's deny rules keep sessions from touching it. The hook blocks input it can't read, and its entry blocks the call when the hook can't run.
+- **Where:** `hooks/subagent-tier.sh`, `hooks/irreversible-guard.sh`, `bin/founder-mode`, `tests/smoke.sh`.
 
 ### A new model or effort costs a resumed conversation
 

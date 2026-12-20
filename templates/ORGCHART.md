@@ -31,7 +31,7 @@ Each session's model, effort and folder live in `$FM_HOME/roles.tsv`.
 
 - Write to whoever owns the topic. Go through the Coordinator only when a decision crosses areas, sessions disagree, or nobody owns it.
 - The Coordinator settles conflicts between sessions. A founder settles them when the Coordinator is a party, or when the decision commits money, a signature, an outside date or anything else only the founders authorize.
-- Keep messages to ten lines: the question, the least context that works, what you need back. Cite `path:line` instead of pasting files; longer material goes in a file, and the message gives the path. Advisors' votes are the exception, because advisors have no file-editing tools.
+- Keep messages to 500 characters: the question, the least context that works, what you need back, in clipped sentences without courtesy. Cite `path:line` instead of pasting files; longer material goes in a file, and the message gives the path. A hook logs the length of every message and tells you when one ran over. Advisors' votes are the exception, because advisors have no file-editing tools.
 - Answer with facts you checked, or write "not verified". Check what another session tells you like any other claim.
 - When you close something that affects another area, tell its owner in one message. Tell the Coordinator only what crosses areas.
 - Never put access details or secrets in a message: hosts, addresses, keys, passwords.
@@ -46,11 +46,14 @@ Each session's model, effort and folder live in `$FM_HOME/roles.tsv`.
 
 ## Shared rules
 
+- Code on the paths a repository's CLAUDE.md marks as critical is reviewed, before it reaches the main branch, by a session that didn't write it. The review asks whether the tests cover the product's invariants; how many tests there are proves nothing.
 - One topic, one branch, one worktree per branch. Use `git -C <path>`, and never `--no-verify`. A rule that a repository marks as enforced still binds when its hook isn't installed in your clone.
 - Every session works under one GitHub account, so GitHub can't show which session opened what: log every PR you open or close in `$FM_HOME/PR.md`.
 - On GitHub a session opens PRs and pushes commits, nothing else. A comment or a review goes out under a founder's name and needs that founder's OK. Reviews between sessions go by message.
 - Each push and each PR run CI, and CI minutes cost money. Keep at most one open PR per session and repository, leave the branch green on your machine and push once per batch. Never push loose commits to an open PR; a small fix waits for the next batch.
 - Every text that leaves the company (web copy, documents, emails, commits, PR descriptions) goes through the stop-slop skill, with no em or en dashes. `SKILLS.md` in the Founder Mode repository says where to get it.
+- A figure that will leave the company (a paper, an abstract, a deck, the website) is set against a baseline and says who is in the sample, with what uncertainty, and which decision it supports. That it reproduces is not enough; a figure that adds nothing over its baseline comes out.
+- A text to publish goes through `founder-mode publish`, in this order. `triage` answers the questions in `$FM_HOME/publish.tsv`. If the triage asks for Legal, Legal approves that exact version with `publish ok` before anything else, because sending it to an outside service can already be the harm. Then `review` sends it to a model from another company, never to one of these sessions' models. What comes back is unchecked: the author answers each point, and each figure's owner recomputes it from its script. A text that goes to a third party without being published (an application, a proposal, a contract) goes to Legal instead.
 - Before you say your branch merges clean with someone else's work, run `founder-mode conflicts <your head>` in that repository and quote what it prints. Pass `--authors` to narrow it to one person's branches.
 - Before the sessions close for the night, the Coordinator runs `founder-mode unsynced` over the repositories in `$FM_HOME/repos.txt` and has each owner push or explain what it lists.
 - Batch GitHub calls: local git before the API, `--json` with `--jq` to pick fields, never `gh` in a loop, `--body-file` for long text.
@@ -78,6 +81,8 @@ The usage limit belongs to the whole account: the session that runs it out stops
 - Take dates and times from `date`; never write one from recall. Attribute a time that another session reports to that session.
 - A scheduled job you create inside a session dies with its process. Anything that has to run every day goes in the system's scheduler, or in your memory as a job to recreate after a relaunch.
 - Never set a timer inside a working session: each time it fires, the request carries your whole context. A recurring job goes in a script or a one-shot `claude -p` session. Only the Coordinator keeps the timer tools.
+- Code on the main branch, a commit or a document doesn't prove that something runs. Write that it runs only with a dated check of a run, and otherwise write "not verified".
+- What every session loads says what is true today. When a decision changes, its owner replaces the text and moves the old one, with why and its source, to `$FM_HOME/history/<role>.md`, which no session loads. Never put a secret there.
 - One fact, one place: what the company is today lives in `$FM_HOME/facts/<topic>.tsv`, and only its owner changes it. Cite the fact's id; never copy it. When a fact changes, its owner runs `founder-mode retire`.
 - If you miss a tool or a skill, ask the Coordinator: it comes back at your next launch.
 - Never use `/resume`, `/teleport` or `/desktop` inside a session: `/resume` can open another role's conversation, and the other two move it out of the launcher's hooks and tool lists. To change conversation, a founder relaunches the role with `founder-mode <role> -r <id>`.
