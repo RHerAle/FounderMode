@@ -423,6 +423,13 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** A hook lets a download through only when the call names the file and its extension is on a short list (PDF, office documents, images, plain text), never macro formats, archives, executables, HTML or SVG. After the download it copies the file into a new empty folder per attachment, read-only, checks that the content starts like the type its name claims, refuses an office file that holds macros, and logs each download with its hash. Nobody runs an attachment, and whoever reads it treats it as data.
 - **Where:** No mechanism in this repository: the hook depends on where one mail connector stores downloads, which its documentation doesn't state.
 
+### A pending item nobody is told about waits forever
+
+- **What happened:** An audit of the pending log counted 246 open items. 116 belonged to a founder, and 103 of those had no due date. An item the board had opened was three weeks overdue, and no rule made any session look.
+- **Cause:** `overdue` answered only when someone asked, and an item a founder owns had no day on which the sessions ask the founder again.
+- **Fix:** The notice hook gives each member and the coordinator, once a day, the overdue items they own or opened; the coordinator's line also holds the founders'. Each check runs under a one-second limit and is named when it runs over. An item a founder owns needs a due date at most 90 days ahead, and a reassignment to a founder refuses a date already past. The board kept the past date allowed on other writes, so an item can still record a day already missed.
+- **Where:** `bin/db` (`notice`, `founder_due`), `hooks/orgchart-notice.sh`, `tests/smoke.sh`.
+
 ### An update replaces the whole field
 
 - **What happened:** The coordinator added a line to the notes of two items on the shared task board. It wrote the field from the 200 to 300 characters the listing showed, and the rest of the earlier text was gone. A founder's decisions lived in those notes, and they came back only from an export taken that afternoon.

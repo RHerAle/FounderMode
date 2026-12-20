@@ -12,6 +12,8 @@ Usage:
   founder-mode db close|cancel|verify <id> --source S ["reason"]
   founder-mode db pending [--owner X]   the open items
   founder-mode db overdue               the open items whose due date is before today
+  founder-mode db notice                one line for FM_ROLE: its overdue items, owned or opened (the coordinator's also
+                                        holds the founders'), or nothing. The daily notice hook runs it
   founder-mode db q "<SELECT or WITH>"  a free query, read-only; cut after 5 s or past 1 GB of memory
   founder-mode db --selftest
   A text that starts with "-" goes after "--". Quote a hash in its short form: 32 hex digits or more count as a secret.
@@ -27,7 +29,9 @@ lines are only ever added. The state of an item is the fold of its events, in or
 coordinator of $FM_HOME/roles.tsv write, and FM_ROLE names the writer. An owner is one of them or a founder (FOUNDERS
 below). The owner, the creator or the coordinator reassign, close, cancel and change the due date (--due, on any
 action), and only while the item is open. The owner or the coordinator verify. A closed item is never reopened: open
-another one. Every event carries a source: a path:line, a founder's order or a URL. No field takes a tab, an IPv4
+another one. An item a founder owns carries a due date at most FOUNDER_DAYS ahead: the day the sessions ask again. It
+can't be opened, reassigned to a founder or moved without one, and a reassignment refuses a date already past. Only a
+write checks this, so lines written before the rule still load. Every event carries a source: a path:line, a founder's order or a URL. No field takes a tab, an IPv4
 address, a private host name, a /root/ path or a secret pattern.
 A broken line: when a cut leaves one in the log, the coordinator copies the file, comments the line out with "#" and
 writes down that it did.
@@ -35,7 +39,7 @@ Output: TSV with a header. Exit codes: 0 fine; 2 refused; 3 a result, but a bad 
 names its path:line). An accepted write exits with 0 even when it warns.
 """
 import argparse, contextlib, fcntl, io, os, re, resource, secrets, sqlite3, sys, tempfile, time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -45,6 +49,7 @@ ACTIONS = ("open", "note", "reassign", "close", "cancel", "verify")
 FIELDS = ("ts", "role", "id", "action", "owner", "due", "text", "source", "verified", "opened")
 PENDING = ("id", "owner", "creator", "opened", "due", "state", "text", "source", "verified", "last_change")
 MAX_TEXT = 400    # an item is one line, and the detail lives in its source
+FOUNDER_DAYS = 90  # a founder's item without a date to ask again is forgotten: most of them had none
 MAX_LINE = 4096   # under this size, one write of an append doesn't mix with another process's
 MAX_SECONDS, MAX_MEMORY = 5, 1 << 30  # caps of q: a runaway query must not take the machine down with every session on it
 CONTROL = re.compile(r"[\x00-\x1f\x7f\x85  �]")  # U+FFFD: bytes that weren't UTF-8
@@ -118,6 +123,20 @@ def reason(c, pend, who=None):
     # reassign follows the rule of close: otherwise anyone could make itself the owner and then close
     return None if mine else f"{act}: only the owner, the creator or the coordinator"
 
+def founder_due(act, owner, due, p, day):
+    """Why a write breaks the founders' due-date rule, or None. Only record() calls it, so old lines still load."""
+    target = owner if act in ("open", "reassign") else (p or {}).get("owner")
+    if target not in FOUNDERS or act in ("close", "cancel", "verify") or (act == "note" and not due): return None
+    effective = due or (p or {}).get("due") or ""
+    if not effective: return f"due: an item a founder owns needs --due, at most {FOUNDER_DAYS} days ahead"
+    try:
+        d = iso(effective)
+    except ValueError:
+        return None  # reason() reports the bad date
+    if d > day + timedelta(days=FOUNDER_DAYS): return f"due: more than {FOUNDER_DAYS} days ahead for an item a founder owns"
+    if act == "reassign" and d < day: return "due: already past; give the new day to ask again with --due"
+    return None
+
 def fold(data, path, warn):
     """The valid events and the state of each item. A bad line is skipped with a warning."""
     events, pend = [], {}
@@ -158,7 +177,8 @@ def record(role, act, id_, owner, due, text, source, opened, now, warn):
         verified = "yes" if act == "verify" else pend.get(id_, {}).get("verified", "no")
         c = [f"{now:%Y-%m-%d %H:%M:%S}", role, id_, act, owner, due, text, source, verified, opened or f"{now:%Y-%m-%d}"]
         line = ("\t".join(c) + "\n").encode()
-        m = reason(c, pend, who) or (len(line) >= MAX_LINE and f"the line reaches {MAX_LINE} bytes")
+        m = (reason(c, pend, who) or founder_due(act, owner, due, pend.get(id_), now.date())
+             or (len(line) >= MAX_LINE and f"the line reaches {MAX_LINE} bytes"))
         if m: raise Refused(m)
         header = b"" if data else ("# " + "\t".join(FIELDS) + "\n").encode()
         tail = b"\n" if data and not data.endswith(b"\n") else b""  # a tail a cut left broken doesn't swallow the new event
@@ -217,6 +237,19 @@ def query(con, sql, parameters=(), seconds=MAX_SECONDS):
     except (sqlite3.Error, sqlite3.Warning) as e:
         raise Refused(f"query refused: {f'over {seconds} s' if time.monotonic() > end else e}") from None
 
+def notice(con, role, now):
+    """The daily line for a role, or "": its overdue items, owned or opened; the coordinator's also holds the founders'."""
+    writers, _, coordinator = people()
+    if role not in writers: return ""
+    marks = ", ".join("?" * len(FOUNDERS))
+    extra = f" OR owner IN ({marks})" if role == coordinator else ""
+    rows = query(con, "SELECT id, owner FROM pending WHERE state = 'open' AND due < ? AND (owner = ? OR creator = ?"
+                 + extra + ") ORDER BY due, id", (f"{now:%Y-%m-%d}", role, role) + (FOUNDERS if extra else ()))[1]
+    if not rows: return ""
+    shown = ", ".join(f"{i} ({o})" for i, o in rows[:6]) + (", ..." if len(rows) > 6 else "")
+    return (f"Overdue items you own or opened: {len(rows)}: {shown}. Ask again, move the date with its reason, or close "
+            "them: founder-mode db overdue.")
+
 def main(argv, role, now):
     hard = resource.getrlimit(resource.RLIMIT_AS)[1]
     resource.setrlimit(resource.RLIMIT_AS, (MAX_MEMORY if hard == resource.RLIM_INFINITY else min(MAX_MEMORY, hard), hard))
@@ -233,6 +266,10 @@ def main(argv, role, now):
             id_ = record(role, order, id_, a.owner, a.due, " ".join(text).strip(), a.source.strip(),
                          a.opened if order == "open" else "", now, warn)
             print(f"{order}: {id_}")
+            return 0
+        if order == "notice" and not rest:
+            line = notice(mount(warn), role, now)
+            if line: print(line)
             return 0
         if order == "q" and len(rest) == 1:
             sql, parameters = rest[0], ()
@@ -269,7 +306,7 @@ def selftest():
                 return e
 
         a = put("legal", "open", owner="finance", text="one", due="2030-01-10", opened="2029-12-01")
-        long = put("coordinator", "open", owner="founder-a", text="á" * MAX_TEXT)
+        long = put("coordinator", "open", owner="founder-a", text="á" * MAX_TEXT, due="2030-03-01")
         assert all(isinstance(i, str) and re.fullmatch("[0-9a-f]{6}", i) for i in (a, long)), (a, long)
         ip, key, base = ".".join("1234"), "ghp_" + "a" * 36, dict(role="legal", act="open", owner="coordinator", text="x")
         other = dict(id_=a, owner="", text="")
@@ -299,7 +336,7 @@ def selftest():
         assert see(f"SELECT state, owner, creator, verified, opened, due FROM pending WHERE id = '{a}'") == [
             ("closed", "dev", "legal", "yes", "2029-12-01", "2030-01-11")]
         assert see("SELECT id, owner, opened, due, length(text) FROM pending WHERE state = 'open' ORDER BY id") == sorted([
-            (long, "founder-a", "2030-01-15", None, MAX_TEXT), (b, "design", "2030-01-15", None, 21)])
+            (long, "founder-a", "2030-01-15", "2030-03-01", MAX_TEXT), (b, "design", "2030-01-15", None, 21)])
         assert see("SELECT count(*), count(DISTINCT id), max(line) FROM events") == [(7, 3, 9)]
         assert see("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) SELECT sum(i) FROM n") == [(6,)]
         assert len(av) == 4 and len(set(av)) == 1, av  # the broken tail, once per load
@@ -338,6 +375,22 @@ def selftest():
         assert run(["open", "--owner", "coordinator", "no source"], "legal")[0] == 2 and run(["q", "DROP TABLE x"], "advisor1")[0] == 2
         assert run(["note", late, "--source", "f:2", "--", "-a text with a dash"], "dev") == (0, f"note: {late}\n")
         assert run([])[0] == 0 and run(["what"])[0] == 2
+        # a founder's item needs a day to ask again, at most FOUNDER_DAYS ahead; a reassignment to a founder refuses a past one
+        assert isinstance(put("dev", "open", owner="founder-b", text="no date"), Refused)
+        assert isinstance(put("dev", "open", owner="founder-b", text="too far", due="2030-04-16"), Refused)
+        f = put("dev", "open", owner="founder-b", text="ask on the day", due="2030-04-15")
+        assert isinstance(f, str) and isinstance(put("dev", "note", f, text="later", due="2030-05-01"), Refused)
+        assert isinstance(put("dev", "reassign", late, owner="founder-a"), Refused)  # it inherits 2030-01-01, already past
+        assert put("dev", "reassign", late, owner="founder-a", due="2030-01-20") == late
+        assert put("dev", "note", f, text="a note without a date") == f and put("dev", "reassign", f, owner="dev") == f
+        # the daily line: overdue items the role owns or opened; the coordinator's also holds the founders'
+        later = datetime(2030, 1, 21, 9, 0, 0)
+        def line(role):
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                assert main(["notice"], role, later) == 0
+            return out.getvalue()
+        assert line("dev").startswith(f"Overdue items you own or opened: 1: {late} (founder-a).") and line("design") == ""
+        assert late in line("coordinator") and line("advisor1") == "" and line("") == ""
         try:  # main() set the memory cap on this process: an allocation of that size fails before it touches a page
             bytearray(MAX_MEMORY)
             raise AssertionError("the memory cap is not set")

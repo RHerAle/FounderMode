@@ -1097,7 +1097,19 @@ if command -v python3 >/dev/null; then
   refuse "find-conversation refuses the isolated role" "refused" env FM_ROLE=outreach "$FM" find-conversation x
   expect "and lists a member's conversations" env FM_ROLE=dev "$FM" find-conversation --list
   cp "$ROOT/templates/facts/product.tsv" "$FM_HOME/facts/product.tsv"; rm -rf "$FM_HOME/work/dev/notes"
-  rm -rf "$FM_HOME/pending"
+  refuse "an item a founder owns needs a date to ask again" "needs --due" env FM_ROLE=dev "$FM" db open --owner founder-a --source f:1 'Sign'
+  refuse "at most 90 days ahead" "more than 90 days" env FM_ROLE=dev "$FM" db open --owner founder-a --source f:1 --due 2999-01-01 'Sign'
+  env FM_ROLE=dev "$FM" db open --owner dev --source 'notes.md:4' --due 2001-01-01 'Chase the reply' >/dev/null
+  env FM_ROLE=dev "$FM" db open --owner founder-a --source 'notes.md:5' --due 2001-01-02 'Sign the lease' >/dev/null
+  rm -rf "$FM_HOME/state/notice-day"
+  nday() { "$ROOT/hooks/orgchart-notice.sh" "$FM_HOME" "$1" "$2" "$FM_HOME/roles/$1.md" <<<'{"session_id":"x"}'; }
+  expect "a member hears of the overdue items it owns or opened" grep -qF 'Overdue items you own or opened: 2:' <<<"$(nday dev member)"
+  expect "once a day" test -z "$(nday dev member)"
+  expect "and the hook marks the day" test "$(cat "$FM_HOME/state/notice-day/dev")" = "$(date +%F)"
+  expect "the coordinator hears of the founders' items" grep -qF '1: ' <<<"$(nday coordinator coordinator | grep -o 'opened: 1: ')"
+  expect "a role with none hears nothing" test -z "$(nday design member)"
+  expect "an advisor hears nothing" test -z "$(nday advisor1 advisor)"
+  rm -rf "$FM_HOME/pending" "$FM_HOME/state/notice-day"
 else
   echo "skip  python3 is not installed: the pilot's cases didn't run"
 fi

@@ -152,7 +152,7 @@ To let the sessions write to the other founder without asking, start Outreach wi
 | Hook | Event | What it does |
 |---|---|---|
 | `irreversible-guard.sh` | PreToolUse on Bash and Monitor | Blocks the commands listed below. The session sees why and asks a founder. |
-| `orgchart-notice.sh` | UserPromptSubmit | Tells a session, once, that the org chart or its role changed after its conversation started. For the coordinator it also names the live sessions stopped on an API error. |
+| `orgchart-notice.sh` | UserPromptSubmit | Tells a session, once, that the org chart or its role changed after its conversation started. For the coordinator it also names the live sessions stopped on an API error. Once a day it gives members and the coordinator their overdue pending items. |
 | `session-pointer.sh` | SessionStart | Keeps `state/<role>.session` on the conversation that runs, including the new one that `/clear` or `/branch` starts. It skips a resume, because the launcher already wrote that id. |
 | `one-send.sh` | PreToolUse on the send tool | Enforces a one-time send grant. |
 | `outbound-gate.sh` | PreToolUse and PostToolUse on the draft tool and a granted send | Once per address and per company a week, no corrections, no repeated subject within a month. |
@@ -250,7 +250,9 @@ founder-mode db close 1a2b3c --source 'mail/sent.md:4' sent
 founder-mode db q "SELECT owner, count(*) FROM pending WHERE state = 'open' GROUP BY owner"
 ```
 
-Each event carries the role that wrote it, a date and a source. The state of an item is the fold of its events. The two views, `pending` and `events`, are built in an in-memory SQLite on every call, so no database file can drift from the log. The member roles and the coordinator write, and the advisors and the isolated role don't. Founders own items under the names in `FOUNDERS`, at the top of `bin/db`.
+Each event carries the role that wrote it, a date and a source. The state of an item is the fold of its events. The two views, `pending` and `events`, are built in an in-memory SQLite on every call, so no database file can drift from the log. The member roles and the coordinator write, and the advisors and the isolated role don't. Founders own items under the names in `FOUNDERS`, at the top of `bin/db`. An item a founder owns carries `--due`, at most 90 days ahead: the day the sessions ask again. It can't be opened, reassigned to a founder or moved without one, and a reassignment refuses a date already past.
+
+Once a day, on its first prompt, each member and the coordinator hear of their overdue items from `orgchart-notice.sh`, which runs `founder-mode db notice`: the items the role owns or opened, and for the coordinator also the founders'. A check that takes more than a second is named in the notice, not dropped.
 
 Its guards:
 
