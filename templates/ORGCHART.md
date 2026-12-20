@@ -46,6 +46,7 @@ Each session's model, effort and folder live in `$FM_HOME/roles.tsv`.
 
 ## Shared rules
 
+- Code on the paths a repository's CLAUDE.md marks as critical is reviewed, before it reaches the main branch, by a session that didn't write it. The review asks whether the tests cover the product's invariants; how many tests there are proves nothing.
 - One topic, one branch, one worktree per branch. Use `git -C <path>`, and never `--no-verify`. A rule that a repository marks as enforced still binds when its hook isn't installed in your clone.
 - Every session works under one GitHub account, so GitHub can't show which session opened what: log every PR you open or close in `$FM_HOME/PR.md`.
 - On GitHub a session opens PRs and pushes commits, nothing else. A comment or a review goes out under a founder's name and needs that founder's OK. Reviews between sessions go by message.
@@ -80,6 +81,8 @@ The usage limit belongs to the whole account: the session that runs it out stops
 - Take dates and times from `date`; never write one from recall. Attribute a time that another session reports to that session.
 - A scheduled job you create inside a session dies with its process. Anything that has to run every day goes in the system's scheduler, or in your memory as a job to recreate after a relaunch.
 - Never set a timer inside a working session: each time it fires, the request carries your whole context. A recurring job goes in a script or a one-shot `claude -p` session. Only the Coordinator keeps the timer tools.
+- Code on the main branch, a commit or a document doesn't prove that something runs. Write that it runs only with a dated check of a run, and otherwise write "not verified".
+- What every session loads says what is true today. When a decision changes, its owner replaces the text and moves the old one, with why and its source, to `$FM_HOME/history/<role>.md`, which no session loads. Never put a secret there.
 - One fact, one place: what the company is today lives in `$FM_HOME/facts/<topic>.tsv`, and only its owner changes it. Cite the fact's id; never copy it. When a fact changes, its owner runs `founder-mode retire`.
 - If you miss a tool or a skill, ask the Coordinator: it comes back at your next launch.
 - Never use `/resume`, `/teleport` or `/desktop` inside a session: `/resume` can open another role's conversation, and the other two move it out of the launcher's hooks and tool lists. To change conversation, a founder relaunches the role with `founder-mode <role> -r <id>`.

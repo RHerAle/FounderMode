@@ -153,6 +153,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Fix:** Correct the source, not the conversation: rebalance the project file and the memories, and keep an inventory of what the product does, measured in the code. Before describing the product or its maturity, a session reads that inventory. The inventory also stops the opposite error, which is to credit the whole product with a figure measured on one part: each figure names the part it was measured on.
 - **Where:** the project's CLAUDE.md and each role's memory folder.
 
+### A commit doesn't prove that something runs
+
+- **What happened:** A document for outside readers said in the present tense that two services ran. Code on the main branch and a dated commit had been taken as proof, and nobody had checked a run.
+- **Cause:** Nobody had to cite a run. A container that is up says nothing about whether its scheduled tasks ran, and some of them skip themselves.
+- **Fix:** A rule in the org chart: "runs" needs a dated check of a run, or the text says "not verified". The source system keeps a table of what runs, with a probe per service and a lint over its facts, and checks the documents that leave against it. That table isn't ported here: its probes depend on the machines you run.
+- **Where:** `templates/ORGCHART.md` (Context). No mechanism.
+
+### History goes in a file nobody loads
+
+- **What happened:** The org chart every session loads reached about 44 KB, much of it history: dates, who decided what, and rules a script already enforced. Moving that text to a history file took it to 30 KB.
+- **Cause:** Each change appended "since <date>" under the old rule, and every request carries the whole file.
+- **Fix:** When a decision changes, its owner replaces the text and moves the old one, with why and its source, to `$FM_HOME/history/<role>.md`, which no session loads. A rule that a script enforces keeps one line that names the script.
+- **Where:** `templates/ORGCHART.md` (Context). No mechanism.
+
 ### A fact copied into every note drifts
 
 - **What happened:** The sessions kept describing the product by its first sensor after it used several. The old phrase sat in the project file, the org chart, about 200 memories and some 880 work notes. Each session fixed its own copy, and nobody fixed the others.
@@ -604,6 +618,20 @@ Founder Mode comes from a small company that ran about ten Claude Code sessions 
 - **Cause:** Before the change, a subagent without its own model and effort took the session's, and most sessions ran at `max` or `xhigh`.
 - **Fix:** Start with the lowest tier that can do the job and go up one when it gets stuck. Anything longer than a screen goes to the intern or the junior. Limits of the measure: the two weeks held different work, the figures are API prices and not the share of the plan's limit, and the intern was barely used (about one Haiku request for every ten on Sonnet). A look back over 56 delegations found no invented result, and 5 results used without a visible check. Zero found is not zero, so a hook now logs every call to a tier, and the session marks each one once it has checked it.
 - **Where:** `agents/`, `hooks/subagent-tier.sh`, `hooks/delegation-log.sh`, `bin/delegations.sh`, `templates/ORGCHART.md` (Pace).
+
+### The intern on the web, with no shell
+
+- **What happened:** A count of a month of subagent transcripts found 172 junior calls, 32 senior and 8 intern. 139 of the junior calls used the web and 17 wrote files, two things the intern didn't do; only 4 or 5 were mechanical. Moving those to the intern would have saved little. A founder asked what the intern was for beyond reading the web, and the team made it a web-only tier: it opens pages and returns the quote with its URL, with no shell, no file reads, and writes only to the session's scratch folder.
+- **Cause:** Most delegated work needed the web or wrote files, and the mechanical rest was small. A page can carry instructions, so the tier that reads the web is the one that should hold neither a shell nor the files.
+- **Fix:** Not ported: here the intern keeps its shell and never uses the web. A team that wants the other split gives the intern `WebFetch`, `WebSearch` and `Write`, and adds a PreToolUse hook on `Write` that reads `agent_type` from the hook's input and refuses any path outside the scratch folder.
+- **Where:** `agents/intern.md`. No mechanism.
+
+### Review by someone who didn't write it
+
+- **What happened:** A review by a session that hadn't written the code found, already on the main branch for months, a line that let a customer set a value the product then certifies, and a comment that credited a decision to a role that never took it. Thousands of tests passed. The founder who runs operations set the minimum: code on the critical paths is reviewed before main by someone who didn't write it.
+- **Cause:** The author's review shares the author's assumptions, and a test count measures effort. The tests didn't cover the invariant that nothing a customer sends reaches a certified value.
+- **Fix:** A rule in the org chart. A branch protection or a code-owners file on the repository enforces it; a founder sets it up.
+- **Where:** `templates/ORGCHART.md` (Shared rules). No mechanism.
 
 ### A call can override its tier
 
